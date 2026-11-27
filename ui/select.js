@@ -191,12 +191,14 @@ document.addEventListener('keydown', (event) => {
     invoke('cancel');
     return;
   }
+  // 저장 키. 누르고 있어도 한 번만 받는다.
+  const saveKey = event.key === 'Enter' || event.key === ' ';
   if (!$('chooser').hidden) {
     const number = Number(event.key);
     if (number >= 1 && number <= info.monitors.length) chooseMonitor(number);
-    if (event.key === 'Enter') {
+    if (saveKey) {
       event.preventDefault();
-      save('capture_monitor', { number: chosen });
+      if (!event.repeat) save('capture_monitor', { number: chosen });
     }
     return;
   }
@@ -204,9 +206,10 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') event.target.blur();
     return;
   }
-  if (event.key === 'Enter') {
+  if (saveKey) {
+    // 단추에 포커스가 있어도 스페이스가 그 단추를 누르지 않게 한다.
     event.preventDefault();
-    confirmSelection();
+    if (!event.repeat) confirmSelection();
   } else if (arrows[event.key]) {
     event.preventDefault();
     const step = event.shiftKey ? 10 : 1;
