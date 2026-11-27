@@ -1,0 +1,18 @@
+[package]
+name = "m0"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+screencapturekit = { version = "=12.0.0", features = ["macos_15_0"] }
+hound = "=3.5.1"
+cpal = "=0.16.0"
+xcap = "=0.9.10"
+objc2 = "=0.6.5"
+objc2-app-kit = "0.3.2"
+objc2-foundation = "0.3.2"
+core-graphics = "0.25.0"
+ffmpeg-sidecar = { version = "=2.7.0", default-features = false }
+block2 = "=0.6.2"
+core-foundation = "0.10"

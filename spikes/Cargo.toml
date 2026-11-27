@@ -1,0 +1,4 @@
+# M0 기술 검증용 시험 코드. 정식 워크스페이스는 M1에서 만든다.
+[workspace]
+resolver = "2"
+members = ["m0", "pinray_eval"]

@@ -1,0 +1,10 @@
+[package]
+name = "pinray_eval"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+pinray = "=0.2.9"
+m0 = { path = "../m0" }
+ffmpeg-sidecar = { version = "=2.7.0", default-features = false }
