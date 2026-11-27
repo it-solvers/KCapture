@@ -17,7 +17,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::cli::ShotOptions;
 use crate::select::{self, StartMode};
-use crate::{gui, library_window, notify, settings_window};
+use crate::{gui, library_window, notify, onboarding, settings_window};
 
 /// 메뉴나 알림 창이 사라진 뒤에 화면을 찍도록 기다리는 시간.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -290,8 +290,12 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
         .build(app)?;
 
     let handle = app.handle().clone();
-    if let Some(problem) = problem {
-        notify::show_message(&handle, "설정을 읽지 못해 기본값을 씁니다", &problem);
+    // 설정을 읽지 못했으면 안내를 띄우지 않는다. 저장할 수 없기 때문이다.
+    match problem {
+        Some(problem) => {
+            notify::show_message(&handle, "설정을 읽지 못해 기본값을 씁니다", &problem);
+        }
+        None => onboarding::start(&handle, settings.onboarding),
     }
     let failed = register_hotkeys(&handle, &settings.hotkeys);
     if !failed.is_empty() {

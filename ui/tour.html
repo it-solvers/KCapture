@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>K캡처 화면 안내</title>
+  <link rel="stylesheet" href="tour.css">
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="spot" hidden></div>
+  <div id="bubble" role="dialog" aria-modal="true" aria-labelledby="title" hidden>
+    <div id="count"></div>
+    <b id="title"></b>
+    <p id="text"></p>
+    <div class="actions">
+      <button id="skip" type="button">건너뛰기</button>
+      <button id="next" type="button"></button>
+    </div>
+  </div>
+  <script src="tour.js"></script>
+</body>
+</html>

@@ -45,6 +45,7 @@ fn saved_settings_load_again() {
     settings.hotkeys.open_library = "Alt+Shift+K".to_owned();
     settings.video.frame_rate = FrameRate::Fps60;
     settings.scroll.fixed_top = Some(80);
+    settings.onboarding = Onboarding::Tour;
     settings.fixed_size = SizePreset {
         width: 640,
         height: 480,

@@ -49,6 +49,8 @@ version = "0.1.0"
 dependencies = [
  "KCapture-core",
  "arboard",
+ "core-graphics",
+ "objc2",
  "thiserror 2.0.21",
  "trash",
 ]

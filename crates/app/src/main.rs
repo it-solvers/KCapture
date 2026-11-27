@@ -4,6 +4,7 @@ mod cli;
 mod gui;
 mod library_window;
 mod notify;
+mod onboarding;
 mod select;
 mod settings_window;
 mod shot;

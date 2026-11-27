@@ -160,6 +160,8 @@ function aboutTab() {
     row('함께 들어 있는 프로그램', 'FFmpeg(영상 변환 도구)를 포함하게 되면 소스 위치와 라이선스 고지를 여기서 볼 수 있습니다',
       el('button', { type: 'button', className: 'btn', textContent: '목록 보기', disabled: true })),
     row('개인 정보', '화면 내용은 이 컴퓨터 밖으로 나가지 않으며 로그에도 남기지 않습니다', unit('네트워크 통신 없음')),
+    row('화면 안내', '처음 실행 때 본 화면 안내를 다시 봅니다',
+      el('button', { type: 'button', className: 'btn', textContent: '다시 보기', onclick: () => invoke('tour_replay').catch((e) => showMessage(String(e))) })),
   ];
 }
 

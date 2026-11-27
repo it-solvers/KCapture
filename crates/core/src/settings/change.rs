@@ -4,7 +4,9 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
-use super::{FrameRate, ImageFormat, ScrollMode, Settings, SettingsError, VideoQuality};
+use super::{
+    FrameRate, ImageFormat, Onboarding, ScrollMode, Settings, SettingsError, VideoQuality,
+};
 
 /// 단축키를 바꿀 기능.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -28,6 +30,8 @@ pub enum HotkeyTarget {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "key", content = "value", rename_all = "snake_case")]
 pub enum SettingChange {
+    /// 처음 실행 안내의 진행 상태.
+    Onboarding(Onboarding),
     /// 저장 폴더.
     Folder(PathBuf),
     /// 파일명 규칙.
@@ -79,6 +83,7 @@ impl Settings {
         let mut next = self.clone();
         let (save, video, scroll) = (&mut next.save, &mut next.video, &mut next.scroll);
         match change {
+            SettingChange::Onboarding(v) => next.onboarding = v,
             SettingChange::Folder(v) => save.folder = Some(v),
             SettingChange::FileNamePattern(v) => save.file_name_pattern = v,
             SettingChange::ImageFormat(v) => save.image_format = v,

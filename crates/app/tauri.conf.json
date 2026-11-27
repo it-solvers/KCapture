@@ -7,6 +7,7 @@
   },
   "app": {
     "withGlobalTauri": true,
+    "macOSPrivateApi": true,
     "windows": [],
     "security": {
       "csp": "default-src 'self'; img-src 'self' frame: http://frame.localhost; style-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost"

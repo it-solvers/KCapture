@@ -48,14 +48,15 @@ pub fn closed(app: &AppHandle) {
     }
 }
 
-fn load() -> Result<Settings, String> {
+/// 설정 파일을 읽는다.
+pub fn load() -> Result<Settings, String> {
     default_config_path()
         .and_then(|path| Settings::load(&path))
         .map_err(|e| e.to_string())
 }
 
 /// 설정을 다시 읽어 `change`만 반영해 저장한다. 다른 곳에서 바꾼 값을 덮어쓰지 않는다.
-fn store(change: SettingChange) -> Result<Settings, String> {
+pub fn store(change: SettingChange) -> Result<Settings, String> {
     let path = default_config_path().map_err(|e| e.to_string())?;
     let mut settings = Settings::load(&path).map_err(|e| e.to_string())?;
     settings.apply(change).map_err(|e| e.to_string())?;
@@ -141,11 +142,17 @@ fn hotkey_views(keys: &HotkeySettings, failed: &[String]) -> Vec<HotkeyView> {
         .collect()
 }
 
-fn view(app: &AppHandle, settings: Settings) -> Result<SettingsView, String> {
+/// 지금 쓰는 저장 폴더의 표시 문자열.
+pub fn save_folder(settings: &Settings) -> Result<String, String> {
     let folder = match &settings.save.folder {
         Some(folder) => folder.clone(),
         None => default_save_dir().map_err(|e| e.to_string())?,
     };
+    Ok(folder.display().to_string())
+}
+
+fn view(app: &AppHandle, settings: Settings) -> Result<SettingsView, String> {
+    let folder = save_folder(&settings)?;
     let extension = match settings.save.image_format {
         ImageFormat::Png => "png",
         ImageFormat::Jpeg => "jpg",
@@ -156,7 +163,7 @@ fn view(app: &AppHandle, settings: Settings) -> Result<SettingsView, String> {
         shot::now(),
     );
     Ok(SettingsView {
-        folder: folder.display().to_string(),
+        folder,
         preview: numbered_file_name(&stem, 1, extension),
         hotkeys: hotkey_views(&settings.hotkeys, &tray::failed_hotkeys(app)),
         version: env!("CARGO_PKG_VERSION"),

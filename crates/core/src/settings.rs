@@ -45,6 +45,8 @@ pub enum SettingsError {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// 처음 실행 안내를 어디까지 보았는지.
+    pub onboarding: Onboarding,
     /// 저장 관련 설정.
     pub save: SaveSettings,
     /// 단축키 설정.
@@ -63,6 +65,7 @@ impl Default for Settings {
     fn default() -> Self {
         let preset = |width, height| SizePreset { width, height };
         Self {
+            onboarding: Onboarding::default(),
             save: SaveSettings::default(),
             hotkeys: HotkeySettings::default(),
             video: VideoSettings::default(),
@@ -71,6 +74,21 @@ impl Default for Settings {
             fixed_size: preset(1280, 720),
         }
     }
+}
+
+/// 처음 실행 안내의 진행 상태. 앱을 다시 시작해도 이어서 보여 준다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Onboarding {
+    /// 설정 안내(저장 위치·단축키)를 보여 준다.
+    #[default]
+    Welcome,
+    /// 권한 안내를 보여 준다.
+    Permission,
+    /// 화면 안내 투어를 보여 준다.
+    Tour,
+    /// 끝났다.
+    Done,
 }
 
 /// 스크린샷 파일 형식.

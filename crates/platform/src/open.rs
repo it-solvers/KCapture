@@ -18,6 +18,12 @@ fn run(command: &mut Command) -> Result<(), OpenError> {
     }
 }
 
+/// 주소(시스템 설정 화면 등)를 기본 프로그램으로 연다. 크레이트 안에서만 쓴다.
+#[cfg(target_os = "macos")]
+pub(crate) fn open_target(target: &str) -> Result<(), OpenError> {
+    run(Command::new("/usr/bin/open").arg(target))
+}
+
 fn existing(path: &Path) -> Result<(), OpenError> {
     if path.exists() {
         Ok(())
