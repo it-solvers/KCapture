@@ -1,0 +1,60 @@
+/* 화면 설계서의 캡처 목록(11, 11-1, 11-2)을 따른다. */
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { display: flex; background: #fff; color: #18181b; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+[hidden] { display: none !important; }
+button { font: inherit; cursor: pointer; color: #18181b; }
+button:disabled { cursor: default; opacity: .45; }
+input { height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #d4d4d8; border-radius: 8px; background: #fff; color: #18181b; font: inherit; font-size: 14px; user-select: text; -webkit-user-select: text; }
+nav { width: 180px; flex: none; box-sizing: border-box; padding: 16px 10px; background: #f0f0f3; display: flex; flex-direction: column; gap: 4px; }
+nav h1 { margin: 0; padding: 0 12px 10px; font-size: 16px; }
+#tabs { display: flex; flex-direction: column; gap: 4px; }
+#tabs button { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font-size: 14px; color: #3f3f46; }
+#tabs button.on { background: #e0e7ff; color: #1e3a8a; font-weight: 700; }
+#tabs small { font-size: 12px; }
+nav p { margin: auto 0 0; padding: 10px 12px; font-size: 12px; line-height: 18px; color: #52525b; overflow-wrap: anywhere; }
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; }
+.top { display: flex; gap: 10px; }
+.top input { flex: 1; }
+.btn { height: 40px; padding: 0 14px; border: 1px solid #a1a1aa; border-radius: 8px; background: #fff; font-size: 13px; }
+#message { padding: 10px 12px; border-radius: 8px; background: #fee2e2; color: #7f1d1d; font-size: 13px; overflow-wrap: anywhere; }
+#message.info { background: #dcfce7; color: #14532d; }
+#selection { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 10px; background: #2563eb; color: #fff; font-size: 14px; }
+#selection b { margin-right: auto; }
+#selection button { height: 30px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .6); border-radius: 8px; background: transparent; color: #fff; font-size: 13px; }
+#selection button.danger { border: 0; background: #ff5a5f; color: #1a0507; font-weight: 700; }
+#list { flex: 1; overflow: auto; border: 1px solid #e4e4e7; border-radius: 10px; }
+.group { padding: 10px 16px 4px; background: #fafafa; font-size: 13px; font-weight: 700; color: #3f3f46; }
+.row { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 16px; border-bottom: 1px solid #e4e4e7; }
+.row:hover, .row:focus-within { background: #eef4ff; }
+.row.checked { background: #e0ecff; }
+.row input { width: 18px; height: 18px; flex: none; }
+.thumb { width: 56px; height: 36px; flex: none; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; font-size: 11px; font-weight: 700; color: #52525b; }
+.thumb.scroll { background: #dbe7fb; border-color: #bcd0f2; }
+.thumb.video { background: #eef0f4; border: 1px dashed #a1a1aa; }
+.info-cell { flex: 1; min-width: 0; }
+.name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { font-size: 12px; color: #52525b; }
+.row .actions { display: flex; gap: 6px; visibility: hidden; }
+.row:hover .actions, .row:focus-within .actions { visibility: visible; }
+.row .actions button { height: 28px; padding: 0 10px; border: 1px solid #d4d4d8; border-radius: 7px; background: #fff; font-size: 12px; white-space: nowrap; }
+.row .actions button.danger { color: #b91c1c; border-color: #fecaca; }
+.empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; font-size: 14px; line-height: 22px; color: #52525b; }
+.empty b { font-size: 18px; color: #18181b; }
+.empty .frame { width: 96px; height: 64px; border: 2px dashed #a1a1aa; border-radius: 10px; }
+.empty .actions { display: flex; gap: 10px; }
+.primary { height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font-weight: 700; font-size: 14px; }
+.secondary { height: 44px; padding: 0 18px; border: 1px solid #a1a1aa; border-radius: 10px; background: #fff; font-size: 14px; }
+#menu { position: fixed; z-index: 2; width: 200px; box-sizing: border-box; padding: 5px; border-radius: 10px; background: #f7f7f9; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+#menu button { display: block; width: 100%; height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; text-align: left; font-size: 13px; }
+#menu button:hover, #menu button:focus { background: #2563eb; color: #fff; }
+#menu button.danger { color: #b91c1c; }
+#menu button.danger:hover, #menu button.danger:focus { color: #fff; }
+#dialog { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .35); }
+#dialog .card { width: 420px; box-sizing: border-box; padding: 22px; border-radius: 14px; background: #f5f5f7; box-shadow: 0 20px 50px rgba(0, 0, 0, .4); }
+#dialog b { font-size: 16px; line-height: 24px; }
+#dialog p { margin: 8px 0 0; font-size: 13px; line-height: 20px; color: #3f3f46; overflow-wrap: anywhere; }
+#dialog input { width: 100%; margin-top: 10px; }
+#dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+#dialog .actions .btn { height: 44px; padding: 0 18px; border-radius: 10px; font-size: 14px; }
+#dialog .actions .btn.danger { border: 0; background: #ff5a5f; color: #1a0507; font-weight: 700; }
+#dialog .actions .btn.confirm { border: 0; background: #2563eb; color: #fff; font-weight: 700; }

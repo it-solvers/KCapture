@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>K캡처 캡처 목록</title>
+  <link rel="stylesheet" href="library.css">
+</head>
+<body>
+  <nav aria-label="종류">
+    <h1>캡처 목록</h1>
+    <div id="tabs"></div>
+    <p>저장 폴더의 파일을 그대로 보여 줍니다<br><span id="folder"></span></p>
+  </nav>
+  <main>
+    <div class="top">
+      <input id="search" type="search" placeholder="파일 이름 검색" aria-label="파일 이름 검색" spellcheck="false">
+      <button id="sort" class="btn" type="button">최신순 ▾</button>
+    </div>
+    <div id="message" role="alert" hidden></div>
+    <div id="selection" hidden>
+      <b id="selected"></b>
+      <button id="selected-reveal" type="button">폴더에서 보기</button>
+      <button id="selected-trash" class="danger" type="button">삭제</button>
+    </div>
+    <div id="list"></div>
+  </main>
+  <div id="menu" role="menu" hidden></div>
+  <div id="dialog" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <b id="dialog-title"></b>
+    <p id="dialog-text"></p>
+    <input id="dialog-input" hidden aria-label="새 이름" spellcheck="false">
+    <div class="actions">
+      <button id="dialog-cancel" class="btn" type="button">취소</button>
+      <button id="dialog-ok" class="btn" type="button"></button>
+    </div>
+  </div></div>
+  <script src="library.js"></script>
+</body>
+</html>

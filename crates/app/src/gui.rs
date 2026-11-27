@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent, http};
 
 use crate::cli::ShotOptions;
 use crate::select::{self, StartMode};
-use crate::{notify, settings_window, tray};
+use crate::{library_window, notify, settings_window, tray};
 
 /// 앱 실행 방식.
 #[derive(Debug)]
@@ -112,7 +112,14 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
             settings_window::settings_view,
             settings_window::settings_change,
             settings_window::settings_pick_folder,
-            settings_window::settings_capture_key
+            settings_window::settings_capture_key,
+            library_window::library_list,
+            library_window::library_open,
+            library_window::library_reveal,
+            library_window::library_copy,
+            library_window::library_rename,
+            library_window::library_trash,
+            library_window::library_capture
         ])
         .on_window_event(on_window_event)
         .setup(move |app| {

@@ -17,7 +17,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::cli::ShotOptions;
 use crate::select::{self, StartMode};
-use crate::{gui, notify, settings_window};
+use crate::{gui, library_window, notify, settings_window};
 
 /// 메뉴나 알림 창이 사라진 뒤에 화면을 찍도록 기다리는 시간.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -58,7 +58,12 @@ impl Action {
     fn available(self) -> bool {
         matches!(
             self,
-            Self::Region | Self::FullScreen | Self::FixedSize | Self::Settings | Self::Quit
+            Self::Region
+                | Self::FullScreen
+                | Self::FixedSize
+                | Self::Library
+                | Self::Settings
+                | Self::Quit
         )
     }
 
@@ -81,6 +86,34 @@ impl Action {
     }
 }
 
+/// 메뉴에 보여 주는 최근 파일 수.
+const RECENT: usize = 2;
+const RECENT_PREFIX: &str = "recent:";
+
+/// 영역 선택 캡처를 시작한다. 목록 화면의 단추에서 쓴다.
+pub fn start_region(app: &AppHandle) {
+    perform(app, Action::Region);
+}
+
+/// 최근 파일 목록이 바뀌었으므로 메뉴를 다시 만든다.
+pub fn refresh_menu(app: &AppHandle) {
+    let Some(tray) = app.tray_by_id("main") else {
+        return;
+    };
+    let keys = match default_config_path().and_then(|p| Settings::load(&p)) {
+        Ok(settings) => settings.hotkeys,
+        // 설정을 읽지 못하면 메뉴를 그대로 둔다. 이유는 설정을 여는 곳에서 알린다.
+        Err(e) => {
+            eprintln!("{e}");
+            return;
+        }
+    };
+    let updated = build_menu(app, &keys).and_then(|menu| tray.set_menu(Some(menu)));
+    if let Err(e) = updated {
+        eprintln!("메뉴를 고치지 못했습니다: {e}");
+    }
+}
+
 /// 캡처가 겹쳐 실행되지 않게 한다.
 static CAPTURING: AtomicBool = AtomicBool::new(false);
 
@@ -94,6 +127,10 @@ fn perform(app: &AppHandle, action: Action) {
     }
     if action == Action::Settings {
         settings_window::open(app);
+        return;
+    }
+    if action == Action::Library {
+        library_window::open(app);
         return;
     }
     // 영역 선택 화면이 열려 있으면 그 화면이 찍히지 않도록 무시한다.
@@ -146,6 +183,14 @@ fn build_menu(app: &AppHandle, keys: &HotkeySettings) -> tauri::Result<Menu<taur
         // 단축키 표기가 잘못돼도 메뉴는 보여 준다. 잘못된 값은 등록할 때 알린다.
         let item = item(action.hotkey(keys)).or_else(|_| item(None))?;
         menu.append(&item)?;
+        // 목록 항목 아래에 최근 파일을 보여 준다. 누르면 기본 프로그램으로 연다.
+        if action == Action::Library {
+            for name in library_window::recent_names(RECENT) {
+                let id = format!("{RECENT_PREFIX}{name}");
+                let text = format!("    {name}");
+                menu.append(&MenuItem::with_id(app, id, text, true, None::<&str>)?)?;
+            }
+        }
     }
     Ok(menu)
 }
@@ -230,6 +275,10 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
         .tooltip("K캡처")
         .menu(&build_menu(app.handle(), &settings.hotkeys)?)
         .on_menu_event(|app, event| {
+            if let Some(name) = event.id().0.strip_prefix(RECENT_PREFIX) {
+                library_window::open_recent(app, name.to_owned());
+                return;
+            }
             let action = MENU
                 .into_iter()
                 .flatten()
@@ -274,6 +323,7 @@ mod tests {
             .map(|(action, ..)| Shortcut::from_str(action.hotkey(&keys).unwrap()).unwrap())
             .collect();
         assert_eq!(parsed.len(), 6);
+        assert!(Action::Library.available() && Action::Library.is_global());
         assert!(Action::Settings.available() && !Action::Settings.is_global());
         for (i, a) in parsed.iter().enumerate() {
             assert!(parsed[i + 1..].iter().all(|b| b != a));
@@ -282,7 +332,7 @@ mod tests {
 
     #[test]
     fn unfinished_features_are_disabled() {
-        for action in [Action::Scroll, Action::Record, Action::Library] {
+        for action in [Action::Scroll, Action::Record] {
             assert!(!action.available());
         }
     }

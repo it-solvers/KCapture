@@ -64,6 +64,7 @@ pub fn deliver(app: &AppHandle, frame: Frame, settings: Settings, options: ShotO
     match store(&frame, &settings, &options) {
         Ok(stored) if once => app.exit(i32::from(stored.warning.is_some())),
         Ok(stored) => {
+            crate::library_window::changed(app);
             if let Some(warning) = &stored.warning {
                 show_message(app, "클립보드에 복사하지 못했습니다", warning);
             } else if settings.save.notify_after_save {
@@ -285,6 +286,7 @@ fn unsaved_of(window: &WebviewWindow, notices: &Notices) -> Result<Unsaved, Stri
 fn save_again(app: &AppHandle, label: &str, unsaved: Unsaved) -> Result<(), String> {
     let stored =
         store(&unsaved.frame, &unsaved.settings, &unsaved.options).map_err(|e| format!("{e:#}"))?;
+    crate::library_window::changed(app);
     destroy(app, label);
     if let Some(warning) = &stored.warning {
         show_message(app, "클립보드에 복사하지 못했습니다", warning);

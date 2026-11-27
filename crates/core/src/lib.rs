@@ -2,6 +2,7 @@
 
 mod error;
 pub mod file_name;
+pub mod library;
 mod monitor;
 pub mod selection;
 pub mod settings;

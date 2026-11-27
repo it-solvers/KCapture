@@ -2,6 +2,7 @@
 
 mod cli;
 mod gui;
+mod library_window;
 mod notify;
 mod select;
 mod settings_window;

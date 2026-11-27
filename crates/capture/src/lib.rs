@@ -3,6 +3,7 @@
 mod crop;
 mod error;
 pub mod fake;
+mod load;
 #[cfg(target_os = "macos")]
 mod macos;
 mod save;
@@ -13,6 +14,7 @@ use kcapture_core::{CaptureTarget, Frame, MonitorInfo};
 
 pub use crop::{crop, thumbnail};
 pub use error::CaptureError;
+pub use load::{LoadError, image_size, load_image};
 pub use save::{SaveError, save_new, to_bmp};
 
 /// 화면 한 장을 찍는 공통 인터페이스.
