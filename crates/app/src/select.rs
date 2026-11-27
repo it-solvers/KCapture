@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use anyhow::Context;
 use kcapture_capture::{ScreenCapturer, crop, system_capturer, to_bmp};
 use kcapture_core::selection::{DragKind, Selector, Size, image_to_view, view_to_image};
-use kcapture_core::settings::{Settings, SizePreset, default_config_path};
+use kcapture_core::settings::{Settings, SettingsError, SizePreset, default_config_path};
 use kcapture_core::{CaptureTarget, Frame, MonitorInfo, Rect};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -152,6 +152,7 @@ pub struct Init {
     number: usize,
     monitors: Vec<MonitorView>,
     presets: Vec<(u32, u32)>,
+    fixed_size: (u32, u32),
 }
 
 fn presets(settings: &Settings) -> Vec<(u32, u32)> {
@@ -196,6 +197,10 @@ pub fn init(window: WebviewWindow, selecting: State<'_, Selecting>) -> Result<In
             number,
             monitors,
             presets: presets(&session.settings),
+            fixed_size: (
+                session.settings.fixed_size.width,
+                session.settings.fixed_size.height,
+            ),
         })
     })?
 }
@@ -266,7 +271,7 @@ pub fn pointer(
         .map(|k| k.parse::<DragKind>())
         .transpose()?
         .unwrap_or(DragKind::New);
-    with_screen(&window, &selecting, |screen| {
+    let result = with_screen(&window, &selecting, |screen| {
         let at = view_to_image(point, view, screen.selector.bounds());
         let selector = &mut screen.selector;
         match phase.as_str() {
@@ -280,7 +285,23 @@ pub fn pointer(
             "click" => selector.click(at),
             _ => {}
         }
-        screen.view(view, false)
+        let resized = (phase == "end").then(|| selector.fixed_size()).flatten();
+        (screen.view(view, false), resized)
+    })?;
+    let (shown, resized) = result;
+    if let Some(size) = resized {
+        remember_size(&selecting, size)?;
+    }
+    Ok(shown)
+}
+
+/// 고정 크기를 바꾸면 기억해 둔다. 선택 화면을 닫을 때 설정 파일에 저장한다.
+fn remember_size(selecting: &Selecting, size: Size) -> Result<(), String> {
+    with_session(selecting, |session| {
+        session.settings.fixed_size = SizePreset {
+            width: size.w,
+            height: size.h,
+        };
     })
 }
 
@@ -306,7 +327,7 @@ pub fn set_mode(
     size: Option<(u32, u32)>,
     view: (f64, f64),
 ) -> Result<View, String> {
-    with_screen(&window, &selecting, |screen| {
+    let (shown, applied) = with_screen(&window, &selecting, |screen| {
         let reduced = match size {
             Some((w, h)) => screen.selector.use_fixed(Size { w, h }),
             None => {
@@ -314,8 +335,14 @@ pub fn set_mode(
                 false
             }
         };
-        screen.view(view, reduced)
-    })
+        // 이 모니터에 맞춰 줄인 크기는 기억하지 않는다.
+        let applied = screen.selector.fixed_size().filter(|_| !reduced);
+        (screen.view(view, reduced), applied)
+    })?;
+    if let Some(size) = applied {
+        remember_size(&selecting, size)?;
+    }
+    Ok(shown)
 }
 
 /// 현재 크기를 프리셋으로 설정 파일에 저장한다.
@@ -334,7 +361,11 @@ pub fn save_preset(
         latest.save(&path).map_err(|e| e.to_string())?;
     }
     let list = presets(&latest);
-    with_session(&selecting, |s| s.settings = latest)?;
+    with_session(&selecting, |s| {
+        let current = s.settings.fixed_size;
+        s.settings = latest;
+        s.settings.fixed_size = current;
+    })?;
     Ok(list)
 }
 
@@ -347,7 +378,22 @@ fn end(app: &AppHandle) -> Option<Session> {
             let _ = window.destroy();
         }
     }
+    if let Err(e) = save_fixed_size(session.settings.fixed_size) {
+        eprintln!("고정 크기를 저장하지 못했습니다: {e}");
+        crate::notify::show_message(app, "고정 크기를 저장하지 못했습니다", &e.to_string());
+    }
     Some(session)
+}
+
+/// 마지막 고정 크기만 설정 파일에 반영한다. 달라지지 않았으면 파일을 건드리지 않는다.
+fn save_fixed_size(size: SizePreset) -> Result<(), SettingsError> {
+    let path = default_config_path()?;
+    let mut latest = Settings::load(&path)?;
+    if latest.fixed_size == size {
+        return Ok(());
+    }
+    latest.fixed_size = size;
+    latest.save(&path)
 }
 
 /// 고른 이미지를 저장하고 선택을 끝낸다. 저장에 실패하면 저장 실패 안내를 띄운다.

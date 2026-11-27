@@ -143,6 +143,11 @@ impl Selector {
         self.fixed.is_some_and(|f| f.locked)
     }
 
+    /// 고정 크기 틀의 크기. 고정 크기 방식이 아니면 `None`.
+    pub fn fixed_size(&self) -> Option<Size> {
+        self.fixed.map(|f| f.size)
+    }
+
     /// 선택을 지운다. 고정 크기 방식은 유지하되 위치 고정을 푼다.
     pub fn clear(&mut self) {
         self.rect = None;
@@ -213,9 +218,9 @@ impl Selector {
         }
     }
 
-    /// 드래그를 시작한다. 고정 크기 방식에서는 아무것도 하지 않는다.
+    /// 드래그를 시작한다. 고정 크기 방식에서는 위치를 정한 틀의 손잡이만 끌 수 있다.
     pub fn start_drag(&mut self, kind: DragKind, point: (i32, i32)) {
-        if self.is_fixed() {
+        if self.is_fixed() && !(self.is_locked() && matches!(kind, DragKind::Resize { .. })) {
             return;
         }
         let kind = if self.rect.is_none() {
@@ -276,7 +281,14 @@ impl Selector {
                     w: rect.w.max(1),
                     h: rect.h.max(1),
                 };
-                self.rect = Some(self.placed((rect.x, rect.y), size));
+                let rect = self.placed((rect.x, rect.y), size);
+                if let Some(fixed) = &mut self.fixed {
+                    fixed.size = Size {
+                        w: rect.w,
+                        h: rect.h,
+                    };
+                }
+                self.rect = Some(rect);
             }
             (_, None) => {}
         }

@@ -53,6 +53,13 @@ function render(view) {
   state = view;
   const rect = view.rect;
   $('stage').classList.toggle('fixed', view.fixed);
+  $('stage').classList.toggle('locked', view.locked);
+  // 손잡이로 바꾼 크기를 입력칸에도 보여 준다. 입력 중인 칸은 건드리지 않는다.
+  if (view.fixed && rect && !view.reduced) {
+    for (const [id, value] of [['width', rect.w], ['height', rect.h]]) {
+      if (document.activeElement !== $(id)) $(id).value = value;
+    }
+  }
   $('rect').hidden = !rect;
   $('label').hidden = !rect;
   $('dim').hidden = !!rect;
@@ -153,7 +160,7 @@ stage.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
   document.activeElement.blur();
   showMessage('');
-  if (state.fixed) {
+  if (state.fixed && !(state.locked && event.target.dataset.kind)) {
     pointer('click', event, null);
     return;
   }
@@ -244,7 +251,10 @@ async function start() {
   screen.src = convertFileSrc(appWindow.label, 'frame');
   await screen.decode();
   await invoke('ready');
-  if (info.mode === 'fixed') useFixed();
+  if (info.mode === 'fixed') {
+    [$('width').value, $('height').value] = info.fixed_size;
+    useFixed();
+  }
   // 전체 화면은 모니터가 둘 이상일 때만 이 화면을 거친다. 선택 창은 첫 모니터에만 띄운다.
   if (info.mode === 'full' && info.number === 1) fullScreen();
 }

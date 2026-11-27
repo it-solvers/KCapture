@@ -10,7 +10,7 @@ button:disabled { cursor: default; opacity: .4; }
 #dim { position: absolute; inset: 0; background: rgba(10, 12, 18, .55); }
 #rect { position: absolute; outline: 2px solid #4c8dff; box-shadow: 0 0 0 100000px rgba(10, 12, 18, .55); cursor: move; }
 #stage.fixed, #stage.fixed #rect { cursor: pointer; }
-#stage.fixed .handle { display: none; }
+#stage.fixed:not(.locked) .handle { display: none; }
 .handle { position: absolute; width: 10px; height: 10px; margin: -6px 0 0 -6px; background: #fff; border: 2px solid #4c8dff; box-sizing: border-box; }
 .handle[data-kind="nw"] { left: 0; top: 0; cursor: nwse-resize; }
 .handle[data-kind="n"] { left: 50%; top: 0; cursor: ns-resize; }
@@ -37,7 +37,7 @@ button:disabled { cursor: default; opacity: .4; }
 @media (prefers-reduced-motion: reduce) { .bar button#shot.ready { animation: none; box-shadow: 0 0 0 4px rgba(76, 141, 255, .5); } }
 .divider { width: 1px; height: 36px; background: #3f3f46; }
 .bar label { display: flex; align-items: center; gap: 8px; }
-.bar input { width: 84px; height: 40px; border: 1px solid #4c8dff; background: #18181b; color: #fff; border-radius: 8px; font: inherit; font-size: 15px; text-align: center; }
+.bar input { user-select: text; -webkit-user-select: text; cursor: text; width: 84px; height: 40px; border: 1px solid #4c8dff; background: #18181b; color: #fff; border-radius: 8px; font: inherit; font-size: 15px; text-align: center; }
 #presets { display: flex; gap: 8px; }
 #presets button.on { border-color: #4c8dff; background: #1e3a6e; }
 .bar button.dashed { border: 1px dashed #71717a; color: #d4d4d8; }

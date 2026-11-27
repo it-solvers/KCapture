@@ -103,6 +103,26 @@ fn fixed_frame_follows_until_click() {
 }
 
 #[test]
+fn locked_fixed_frame_can_be_resized_by_handle() {
+    let mut s = Selector::new(SCREEN);
+    s.use_fixed(Size { w: 40, h: 20 });
+    // 마우스를 따라다니는 동안에는 끌 수 없다.
+    s.start_drag("se".parse().unwrap(), (120, 60));
+    s.drag_to((150, 90));
+    assert_eq!(s.fixed_size(), Some(Size { w: 40, h: 20 }));
+    s.click((100, 50));
+    s.start_drag("se".parse().unwrap(), (120, 60));
+    s.drag_to((150, 90));
+    s.end_drag();
+    assert_eq!(s.rect(), rect(80, 40, 70, 50));
+    assert_eq!(s.fixed_size(), Some(Size { w: 70, h: 50 }));
+    assert!(s.is_locked());
+    s.start_drag(DragKind::New, (0, 0));
+    s.drag_to((10, 10));
+    assert_eq!(s.rect(), rect(80, 40, 70, 50));
+}
+
+#[test]
 fn oversized_fixed_frame_is_reduced() {
     let mut s = Selector::new(SCREEN);
     assert!(s.use_fixed(Size { w: 1280, h: 50 }));

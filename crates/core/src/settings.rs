@@ -53,6 +53,8 @@ pub struct Settings {
     pub scroll: ScrollSettings,
     /// 고정 크기 캡처의 프리셋 목록.
     pub presets: Vec<SizePreset>,
+    /// 고정 크기 캡처에서 마지막으로 쓴 크기.
+    pub fixed_size: SizePreset,
 }
 
 impl Default for Settings {
@@ -64,6 +66,7 @@ impl Default for Settings {
             video: VideoSettings::default(),
             scroll: ScrollSettings::default(),
             presets: vec![preset(1280, 720), preset(1920, 1080), preset(800, 600)],
+            fixed_size: preset(1280, 720),
         }
     }
 }
@@ -319,8 +322,11 @@ impl Settings {
         if self.scroll.max_height == 0 {
             return Err(SettingsError::Invalid("최대 높이는 1 이상이어야 합니다"));
         }
-        if self.presets.iter().any(|p| p.width == 0 || p.height == 0) {
-            return Err(SettingsError::Invalid("프리셋 크기는 1 이상이어야 합니다"));
+        let sizes = self.presets.iter().chain([&self.fixed_size]);
+        if sizes.into_iter().any(|p| p.width == 0 || p.height == 0) {
+            return Err(SettingsError::Invalid(
+                "고정 크기와 프리셋 크기는 1 이상이어야 합니다",
+            ));
         }
         Ok(())
     }
