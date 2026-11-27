@@ -5,7 +5,11 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+KCapture-capture.workspace = true
+KCapture-platform.workspace = true
 KCapture-core.workspace = true
+anyhow = "1.0.105"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 
 [lints]
 workspace = true

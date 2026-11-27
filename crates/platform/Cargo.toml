@@ -8,6 +8,9 @@ publish.workspace = true
 name = "kcapture_platform"
 
 [dependencies]
+KCapture-core.workspace = true
+arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
+thiserror = "2"
 
 [lints]
 workspace = true

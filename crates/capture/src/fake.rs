@@ -1,0 +1,56 @@
+//! 실제 화면 없이 시험할 때 쓰는 가짜 구현.
+
+use std::time::Duration;
+
+use kcapture_core::{CaptureTarget, Error, Frame, MonitorId, MonitorInfo, PixelFormat};
+
+use crate::{CaptureError, ScreenCapturer};
+
+/// 정해진 모니터 목록을 돌려주고 단색 화면을 찍는 가짜 구현.
+#[derive(Debug, Clone)]
+pub struct FakeCapturer {
+    monitors: Vec<MonitorInfo>,
+}
+
+impl FakeCapturer {
+    /// 주어진 크기의 모니터들을 만든다. 첫 번째가 주 모니터이고 식별 번호는 100부터다.
+    pub fn new(sizes: &[(u32, u32)]) -> Self {
+        let monitors = (100..)
+            .zip(sizes)
+            .map(|(id, &(width, height))| MonitorInfo {
+                id: MonitorId(id),
+                width,
+                height,
+                scale: 1.0,
+                is_primary: id == 100,
+            })
+            .collect();
+        Self { monitors }
+    }
+}
+
+impl ScreenCapturer for FakeCapturer {
+    fn monitors(&self) -> Result<Vec<MonitorInfo>, CaptureError> {
+        Ok(self.monitors.clone())
+    }
+
+    fn grab(&self, target: &CaptureTarget) -> Result<Frame, CaptureError> {
+        let CaptureTarget::Monitor { id } = *target else {
+            return Err(Error::Unsupported("영역·창 캡처").into());
+        };
+        let m = self
+            .monitors
+            .iter()
+            .find(|m| m.id == id)
+            .ok_or(CaptureError::MonitorNotFound(id))?;
+        // BGRA 순서: 파랑 10, 초록 20, 빨강 30.
+        let data = [10, 20, 30, 255].repeat(m.width as usize * m.height as usize);
+        Ok(Frame::new(
+            m.width,
+            m.height,
+            PixelFormat::Bgra8,
+            Duration::ZERO,
+            data,
+        )?)
+    }
+}

@@ -9,7 +9,9 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+KCapture-capture = { path = "crates/capture" }
 KCapture-core = { path = "crates/core" }
+KCapture-platform = { path = "crates/platform" }
 
 [workspace.lints.rust]
 missing_docs = "warn"

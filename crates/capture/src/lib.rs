@@ -1,1 +1,35 @@
-//! 스크린샷 크레이트. 구현은 M2에서 한다.
+//! 스크린샷: 화면 수집 공통 인터페이스, OS별 구현, 이미지 저장.
+
+mod error;
+pub mod fake;
+#[cfg(target_os = "macos")]
+mod macos;
+mod save;
+#[cfg(not(target_os = "macos"))]
+mod unsupported;
+
+use kcapture_core::{CaptureTarget, Frame, MonitorInfo};
+
+pub use error::CaptureError;
+pub use save::{SaveError, save_new};
+
+/// 화면 한 장을 찍는 공통 인터페이스.
+pub trait ScreenCapturer {
+    /// 연결된 모니터 목록. 주 모니터가 맨 앞에 온다.
+    fn monitors(&self) -> Result<Vec<MonitorInfo>, CaptureError>;
+
+    /// 대상을 한 장 찍는다. 커서는 넣지 않고, 크기는 물리 픽셀 그대로다.
+    fn grab(&self, target: &CaptureTarget) -> Result<Frame, CaptureError>;
+}
+
+/// 현재 OS의 화면 수집 구현을 돌려준다.
+pub fn system_capturer() -> impl ScreenCapturer {
+    #[cfg(target_os = "macos")]
+    {
+        macos::MacCapturer
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        unsupported::UnsupportedCapturer
+    }
+}
