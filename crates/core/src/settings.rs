@@ -125,9 +125,8 @@ pub struct HotkeySettings {
     pub scroll_capture: String,
     /// 영상 녹화 시작·정지.
     pub record: String,
-    /// 캡처 목록 열기. 기본값이 정해지지 않아 비워 둔다.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub open_library: Option<String>,
+    /// 캡처 목록 열기.
+    pub open_library: String,
 }
 
 impl Default for HotkeySettings {
@@ -139,7 +138,7 @@ impl Default for HotkeySettings {
             fixed_size_capture: key(3),
             scroll_capture: key(4),
             record: key(5),
-            open_library: None,
+            open_library: "Alt+Shift+L".to_owned(),
         }
     }
 }

@@ -11,7 +11,7 @@ mod unsupported;
 
 use kcapture_core::{CaptureTarget, Frame, MonitorInfo};
 
-pub use crop::crop;
+pub use crop::{crop, thumbnail};
 pub use error::CaptureError;
 pub use save::{SaveError, save_new, to_bmp};
 

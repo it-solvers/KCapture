@@ -1,8 +1,11 @@
-//! K캡처 실행 파일. 명령줄에서 스크린샷과 영역 선택 화면을 제공한다.
+//! K캡처 실행 파일. 인자 없이 실행하면 메뉴 막대 앱, 인자가 있으면 명령줄 도구다.
 
 mod cli;
+mod gui;
+mod notify;
 mod select;
 mod shot;
+mod tray;
 
 use std::process::ExitCode;
 

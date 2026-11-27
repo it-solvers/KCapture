@@ -1,0 +1,137 @@
+//! Tauri(웹 화면 기술로 데스크톱 앱을 만드는 도구) 실행과 공통 처리.
+
+use anyhow::Context;
+use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent, http};
+
+use crate::cli::ShotOptions;
+use crate::select::{self, StartMode};
+use crate::{notify, tray};
+
+/// 앱 실행 방식.
+#[derive(Debug)]
+pub enum Mode {
+    /// 메뉴 막대에 상주한다.
+    Tray,
+    /// 영역 선택을 한 번 하고 끝낸다(`select` 명령).
+    Once(ShotOptions),
+}
+
+/// 상태로 보관하는 실행 방식.
+pub struct Running {
+    pub once: bool,
+}
+
+/// `select` 명령이면 프로그램을 끝낸다. 메뉴 막대 앱이면 아무것도 하지 않는다.
+pub fn quit_if_once(app: &AppHandle, code: i32) {
+    if app.try_state::<Running>().is_some_and(|r| r.once) {
+        app.exit(code);
+    }
+}
+
+/// 오류를 알린다. 메뉴 막대 앱은 안내 창을 띄우고, `select` 명령은 출력 후 끝낸다.
+pub fn report_error(app: &AppHandle, message: &str) {
+    eprintln!("{message}");
+    if app.try_state::<Running>().is_some_and(|r| r.once) {
+        app.exit(1);
+    } else {
+        notify::show_message(app, "K캡처를 실행할 수 없습니다", message);
+    }
+}
+
+/// `frame://localhost/창이름` 요청에 그 창이 쓸 그림을 돌려준다. 다른 창의 그림은 주지 않는다.
+fn frame_response(app: &AppHandle, requester: &str, path: &str) -> http::Response<Vec<u8>> {
+    let name = path.trim_start_matches('/');
+    let bmp = (name == requester)
+        .then(|| select::bmp_of(app, name).or_else(|| notify::thumbnail_bmp_of(app, name)))
+        .flatten();
+    let (status, body) = match bmp {
+        Some(body) => (http::StatusCode::OK, body),
+        None => (http::StatusCode::NOT_FOUND, Vec::new()),
+    };
+    let mut response = http::Response::new(body);
+    *response.status_mut() = status;
+    response.headers_mut().insert(
+        http::header::CONTENT_TYPE,
+        http::HeaderValue::from_static("image/bmp"),
+    );
+    response
+}
+
+/// 사용자가 창을 직접 닫았을 때의 정리. 프로그램이 창을 없앨 때는 불리지 않는다.
+fn on_window_event(window: &Window, event: &WindowEvent) {
+    if !matches!(event, WindowEvent::CloseRequested { .. }) {
+        return;
+    }
+    let app = window.app_handle();
+    if window.label().starts_with("selector-") {
+        select::cancel(app.clone());
+    } else if window.label().starts_with("notice-") {
+        quit_if_once(app, 1);
+    }
+}
+
+/// 앱을 실행한다.
+pub fn run(mode: Mode) -> anyhow::Result<()> {
+    let once = matches!(mode, Mode::Once(_));
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(Running { once })
+        .manage(select::Selecting::default())
+        .manage(notify::Notices::default())
+        .register_uri_scheme_protocol("frame", |context, request| {
+            frame_response(
+                context.app_handle(),
+                context.webview_label(),
+                request.uri().path(),
+            )
+        })
+        .invoke_handler(tauri::generate_handler![
+            select::init,
+            select::ready,
+            select::fail,
+            select::focus,
+            select::pointer,
+            select::nudge,
+            select::set_mode,
+            select::save_preset,
+            select::confirm,
+            select::capture_monitor,
+            select::cancel,
+            notify::toast_info,
+            notify::toast_open,
+            notify::toast_reveal,
+            notify::notice_info,
+            notify::retry_save,
+            notify::save_elsewhere,
+            notify::copy_failed,
+            notify::close_window
+        ])
+        .on_window_event(on_window_event)
+        .setup(move |app| {
+            match mode {
+                Mode::Tray => tray::setup(app)?,
+                Mode::Once(options) => {
+                    let handle = app.handle().clone();
+                    std::thread::spawn(move || {
+                        if let Err(e) = select::open(&handle, options, StartMode::Region) {
+                            report_error(&handle, &format!("{e:#}"));
+                        }
+                    });
+                }
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .context("앱을 시작하지 못했습니다")?
+        .run(move |_app, event| {
+            // 창이 모두 닫혀도 메뉴 막대 앱은 계속 실행한다.
+            if let RunEvent::ExitRequested {
+                code: None, api, ..
+            } = event
+            {
+                api.prevent_exit();
+            }
+        });
+    Ok(())
+}

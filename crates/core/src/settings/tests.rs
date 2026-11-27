@@ -42,7 +42,7 @@ fn saved_settings_load_again() {
     let mut settings = Settings::default();
     settings.save.folder = Some(PathBuf::from("저장 폴더"));
     settings.save.image_format = ImageFormat::Jpeg;
-    settings.hotkeys.open_library = Some("Alt+Shift+L".to_owned());
+    settings.hotkeys.open_library = "Alt+Shift+K".to_owned();
     settings.video.frame_rate = FrameRate::Fps60;
     settings.scroll.fixed_top = Some(80);
     settings.save(&dir.file()).unwrap();
@@ -109,6 +109,7 @@ fn defaults_follow_screen_design() {
     let s = Settings::default();
     assert_eq!(s.save.jpeg_quality, 90);
     assert_eq!(s.hotkeys.record, "Alt+Shift+5");
+    assert_eq!(s.hotkeys.open_library, "Alt+Shift+L");
     assert_eq!(u32::from(s.video.frame_rate), 30);
     assert_eq!(s.scroll.max_height, 30_000);
     assert_eq!(s.presets.len(), 3);

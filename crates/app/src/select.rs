@@ -1,6 +1,7 @@
 //! 영역 선택 화면(F2, F3). 정지 화면을 모니터마다 전체 화면 창에 깔고 그 위에서 고른다.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -10,7 +11,6 @@ use kcapture_core::selection::{DragKind, Selector, Size, image_to_view, view_to_
 use kcapture_core::settings::{Settings, SizePreset, default_config_path};
 use kcapture_core::{CaptureTarget, Frame, MonitorInfo, Rect};
 use serde::Serialize;
-use tauri::http;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::cli::ShotOptions;
@@ -57,25 +57,57 @@ impl Screen {
     }
 }
 
-/// 창 이름(`selector-번호`)별 화면과 공통 값.
-struct Shared {
-    screens: Mutex<HashMap<String, Screen>>,
-    settings: Mutex<Settings>,
-    ready: Mutex<HashSet<String>>,
+/// 처음에 고를 방식.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StartMode {
+    /// 영역 선택.
+    Region,
+    /// 고정 크기.
+    Fixed,
+    /// 전체 화면(모니터 선택).
+    Full,
+}
+
+/// 한 번의 영역 선택. 창 이름별 화면과 공통 값을 담는다.
+pub struct Session {
+    screens: HashMap<String, Screen>,
+    settings: Settings,
     options: ShotOptions,
+    mode: StartMode,
+    ready: HashSet<String>,
     started: Instant,
+}
+
+/// 열려 있는 영역 선택. 없으면 `None`.
+#[derive(Default)]
+pub struct Selecting {
+    session: Mutex<Option<Session>>,
+    /// 창 이름이 겹치지 않도록 세는 번호.
+    count: AtomicU32,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn label(number: usize) -> String {
-    format!("selector-{number}")
+fn with_session<T>(
+    selecting: &Selecting,
+    action: impl FnOnce(&mut Session) -> T,
+) -> Result<T, String> {
+    lock(&selecting.session)
+        .as_mut()
+        .map(action)
+        .ok_or_else(|| "영역 선택이 이미 끝났습니다".to_owned())
+}
+
+/// 창 이름 끝의 모니터 번호.
+fn number_of(label: &str) -> Option<usize> {
+    label.rsplit('-').next()?.parse().ok()
 }
 
 #[derive(Serialize)]
-struct RectView {
+pub struct RectView {
     x: i32,
     y: i32,
     w: u32,
@@ -95,7 +127,7 @@ impl From<Rect> for RectView {
 
 /// 화면에 그릴 선택 상태.
 #[derive(Serialize)]
-struct View {
+pub struct View {
     rect: Option<RectView>,
     /// 선택 영역이 화면에서 보이는 크기.
     shown: Option<(f64, f64)>,
@@ -106,7 +138,7 @@ struct View {
 }
 
 #[derive(Serialize)]
-struct MonitorView {
+pub struct MonitorView {
     number: usize,
     width: u32,
     height: u32,
@@ -115,7 +147,8 @@ struct MonitorView {
 }
 
 #[derive(Serialize)]
-struct Init {
+pub struct Init {
+    mode: StartMode,
     number: usize,
     monitors: Vec<MonitorView>,
     presets: Vec<(u32, u32)>,
@@ -131,79 +164,81 @@ fn presets(settings: &Settings) -> Vec<(u32, u32)> {
 
 fn with_screen<T>(
     window: &WebviewWindow,
-    shared: &Shared,
+    selecting: &Selecting,
     action: impl FnOnce(&mut Screen) -> T,
 ) -> Result<T, String> {
-    lock(&shared.screens)
-        .get_mut(window.label())
-        .map(action)
+    with_session(selecting, |s| s.screens.get_mut(window.label()).map(action))?
         .ok_or_else(|| "이 창의 화면 정보가 없습니다".to_owned())
 }
 
 #[tauri::command]
-fn init(window: WebviewWindow, shared: State<'_, Shared>) -> Result<Init, String> {
-    let screens = lock(&shared.screens);
-    let mut monitors: Vec<MonitorView> = (1..=screens.len())
-        .filter_map(|number| {
-            screens.get(&label(number)).map(|s| MonitorView {
-                number,
-                width: s.info.width,
-                height: s.info.height,
-                scale: s.info.scale,
-                builtin: s.info.is_builtin,
+pub fn init(window: WebviewWindow, selecting: State<'_, Selecting>) -> Result<Init, String> {
+    with_session(&selecting, |session| {
+        let mut monitors: Vec<MonitorView> = session
+            .screens
+            .iter()
+            .filter_map(|(name, s)| {
+                Some(MonitorView {
+                    number: number_of(name)?,
+                    width: s.info.width,
+                    height: s.info.height,
+                    scale: s.info.scale,
+                    builtin: s.info.is_builtin,
+                })
             })
+            .collect();
+        monitors.sort_by_key(|m| m.number);
+        let number = number_of(window.label())
+            .filter(|_| session.screens.contains_key(window.label()))
+            .ok_or("이 창의 화면 정보가 없습니다")?;
+        Ok(Init {
+            mode: session.mode,
+            number,
+            monitors,
+            presets: presets(&session.settings),
         })
-        .collect();
-    monitors.sort_by_key(|m| m.number);
-    let number = monitors
-        .iter()
-        .map(|m| m.number)
-        .find(|&n| label(n) == window.label())
-        .ok_or("이 창의 화면 정보가 없습니다")?;
-    Ok(Init {
-        number,
-        monitors,
-        presets: presets(&lock(&shared.settings)),
-    })
+    })?
 }
 
 /// 정지 화면이 그려졌으므로 창을 보여 준다.
 #[tauri::command]
-fn ready(window: WebviewWindow, shared: State<'_, Shared>) -> Result<(), String> {
+pub fn ready(window: WebviewWindow, selecting: State<'_, Selecting>) -> Result<(), String> {
     let show = || -> tauri::Result<()> {
         window.show()?;
         window.set_simple_fullscreen(true)?;
-        if window.label() == label(1) {
+        if number_of(window.label()) == Some(1) {
             window.set_focus()?;
         }
         Ok(())
     };
     show().map_err(|e| e.to_string())?;
-    lock(&shared.ready).insert(window.label().to_owned());
-    println!(
-        "영역 선택 화면 준비({}): {}ms",
-        window.label(),
-        shared.started.elapsed().as_millis()
-    );
-    Ok(())
+    with_session(&selecting, |session| {
+        session.ready.insert(window.label().to_owned());
+        println!(
+            "영역 선택 화면 준비({}): {}ms",
+            window.label(),
+            session.started.elapsed().as_millis()
+        );
+    })
 }
 
 #[tauri::command]
-fn fail(app: AppHandle, message: String) {
-    eprintln!("영역 선택 화면을 열지 못했습니다: {message}");
-    app.exit(1);
+pub fn fail(app: AppHandle, message: String) {
+    let message = format!("영역 선택 화면을 열지 못했습니다: {message}");
+    end(&app);
+    crate::gui::report_error(&app, &message);
 }
 
 #[tauri::command]
-fn focus(window: WebviewWindow) -> Result<(), String> {
+pub fn focus(window: WebviewWindow) -> Result<(), String> {
     window.set_focus().map_err(|e| e.to_string())
 }
 
 /// 마우스 동작. `phase`는 `start`, `drag`, `end`, `hover`, `click`이다.
 #[tauri::command]
-fn pointer(
+pub fn pointer(
     window: WebviewWindow,
-    shared: State<'_, Shared>,
+    selecting: State<'_, Selecting>,
     phase: String,
     kind: Option<String>,
     point: (f64, f64),
@@ -211,20 +246,27 @@ fn pointer(
 ) -> Result<View, String> {
     // 한 모니터에서 고르기 시작하면 다른 모니터의 선택은 지운다.
     if phase == "start" || phase == "click" {
-        for (name, other) in lock(&shared.screens).iter_mut() {
-            if name != window.label() && other.selector.rect().is_some() {
-                other.selector.clear();
-                window
-                    .emit_to(name.as_str(), "cleared", ())
-                    .map_err(|e| e.to_string())?;
+        let cleared = with_session(&selecting, |session| {
+            let mut cleared = Vec::new();
+            for (name, other) in &mut session.screens {
+                if name != window.label() && other.selector.rect().is_some() {
+                    other.selector.clear();
+                    cleared.push(name.clone());
+                }
             }
+            cleared
+        })?;
+        for name in cleared {
+            window
+                .emit_to(name.as_str(), "cleared", ())
+                .map_err(|e| e.to_string())?;
         }
     }
     let kind = kind
         .map(|k| k.parse::<DragKind>())
         .transpose()?
         .unwrap_or(DragKind::New);
-    with_screen(&window, &shared, |screen| {
+    with_screen(&window, &selecting, |screen| {
         let at = view_to_image(point, view, screen.selector.bounds());
         let selector = &mut screen.selector;
         match phase.as_str() {
@@ -243,14 +285,14 @@ fn pointer(
 }
 
 #[tauri::command]
-fn nudge(
+pub fn nudge(
     window: WebviewWindow,
-    shared: State<'_, Shared>,
+    selecting: State<'_, Selecting>,
     dx: i32,
     dy: i32,
     view: (f64, f64),
 ) -> Result<View, String> {
-    with_screen(&window, &shared, |screen| {
+    with_screen(&window, &selecting, |screen| {
         screen.selector.nudge(dx, dy);
         screen.view(view, false)
     })
@@ -258,13 +300,13 @@ fn nudge(
 
 /// 선택 방식을 바꾼다. `size`가 있으면 고정 크기, 없으면 영역 선택이다.
 #[tauri::command]
-fn set_mode(
+pub fn set_mode(
     window: WebviewWindow,
-    shared: State<'_, Shared>,
+    selecting: State<'_, Selecting>,
     size: Option<(u32, u32)>,
     view: (f64, f64),
 ) -> Result<View, String> {
-    with_screen(&window, &shared, |screen| {
+    with_screen(&window, &selecting, |screen| {
         let reduced = match size {
             Some((w, h)) => screen.selector.use_fixed(Size { w, h }),
             None => {
@@ -278,8 +320,8 @@ fn set_mode(
 
 /// 현재 크기를 프리셋으로 설정 파일에 저장한다.
 #[tauri::command]
-fn save_preset(
-    shared: State<'_, Shared>,
+pub fn save_preset(
+    selecting: State<'_, Selecting>,
     width: u32,
     height: u32,
 ) -> Result<Vec<(u32, u32)>, String> {
@@ -292,64 +334,80 @@ fn save_preset(
         latest.save(&path).map_err(|e| e.to_string())?;
     }
     let list = presets(&latest);
-    *lock(&shared.settings) = latest;
+    with_session(&selecting, |s| s.settings = latest)?;
     Ok(list)
 }
 
-/// 저장하고 끝낸다. 저장에 실패하면 화면을 닫지 않고 이유를 돌려준다.
-fn finish(app: &AppHandle, shared: &Shared, frame: &Frame) -> Result<(), String> {
-    let settings = lock(&shared.settings).clone();
-    let warning =
-        crate::shot::store(frame, &settings, &shared.options).map_err(|e| format!("{e:#}"))?;
-    app.exit(i32::from(warning.is_some()));
+/// 선택 화면을 닫고 상태를 비운다.
+fn end(app: &AppHandle) -> Option<Session> {
+    let session = lock(&app.state::<Selecting>().session).take()?;
+    for name in session.screens.keys() {
+        if let Some(window) = app.get_webview_window(name) {
+            // 이미 닫히는 중이면 실패해도 된다.
+            let _ = window.destroy();
+        }
+    }
+    Some(session)
+}
+
+/// 고른 이미지를 저장하고 선택을 끝낸다. 저장에 실패하면 저장 실패 안내를 띄운다.
+fn finish(app: &AppHandle, frame: Frame) -> Result<(), String> {
+    let session = end(app).ok_or("영역 선택이 이미 끝났습니다")?;
+    crate::notify::deliver(app, frame, session.settings, session.options);
     Ok(())
 }
 
 #[tauri::command(async)]
-fn confirm(app: AppHandle, window: WebviewWindow, shared: State<'_, Shared>) -> Result<(), String> {
-    let frame = with_screen(&window, &shared, |s| s.selected())?.map_err(|e| format!("{e:#}"))?;
-    finish(&app, &shared, &frame)
+pub fn confirm(
+    app: AppHandle,
+    window: WebviewWindow,
+    selecting: State<'_, Selecting>,
+) -> Result<(), String> {
+    let frame =
+        with_screen(&window, &selecting, |s| s.selected())?.map_err(|e| format!("{e:#}"))?;
+    finish(&app, frame)
 }
 
 /// 번호에 해당하는 모니터의 정지 화면 전체를 저장한다.
 #[tauri::command(async)]
-fn capture_monitor(app: AppHandle, shared: State<'_, Shared>, number: usize) -> Result<(), String> {
-    let frame = lock(&shared.screens)
-        .get(&label(number))
-        .map(|s| s.frame.clone())
-        .ok_or("없는 모니터 번호입니다")?;
-    finish(&app, &shared, &frame)
+pub fn capture_monitor(
+    app: AppHandle,
+    selecting: State<'_, Selecting>,
+    number: usize,
+) -> Result<(), String> {
+    let frame = with_session(&selecting, |session| {
+        session
+            .screens
+            .iter()
+            .find(|(name, _)| number_of(name) == Some(number))
+            .map(|(_, s)| s.frame.clone())
+    })?
+    .ok_or("없는 모니터 번호입니다")?;
+    finish(&app, frame)
 }
 
 #[tauri::command]
-fn cancel(app: AppHandle) {
+pub fn cancel(app: AppHandle) {
+    end(&app);
     println!("취소했습니다");
-    app.exit(0);
+    crate::gui::quit_if_once(&app, 0);
 }
 
-/// `frame://localhost/창이름` 요청에 정지 화면을 돌려준다.
-fn frame_response(app: &AppHandle, requester: &str, path: &str) -> http::Response<Vec<u8>> {
-    let name = path.trim_start_matches('/');
-    let bmp = (name == requester)
-        .then(|| app.try_state::<Shared>())
-        .flatten()
-        .and_then(|shared| lock(&shared.screens).get(name).map(|s| to_bmp(&s.frame)));
-    let (status, body) = match bmp {
-        Some(Ok(body)) => (http::StatusCode::OK, body),
-        _ => (http::StatusCode::NOT_FOUND, Vec::new()),
-    };
-    let mut response = http::Response::new(body);
-    *response.status_mut() = status;
-    response.headers_mut().insert(
-        http::header::CONTENT_TYPE,
-        http::HeaderValue::from_static("image/bmp"),
-    );
-    response
+/// 영역 선택 창에 깔 정지 화면의 BMP 데이터.
+pub fn bmp_of(app: &AppHandle, label: &str) -> Option<Vec<u8>> {
+    let selecting = app.try_state::<Selecting>()?;
+    let session = lock(&selecting.session);
+    to_bmp(&session.as_ref()?.screens.get(label)?.frame).ok()
 }
 
-fn open_window(app: &AppHandle, number: usize, info: &MonitorInfo) -> tauri::Result<()> {
+/// 영역 선택 화면이 열려 있는지 여부.
+pub fn is_open(app: &AppHandle) -> bool {
+    lock(&app.state::<Selecting>().session).is_some()
+}
+
+fn open_window(app: &AppHandle, label: &str, info: &MonitorInfo) -> tauri::Result<()> {
     let (width, height) = info.logical_size();
-    WebviewWindowBuilder::new(app, label(number), WebviewUrl::App("index.html".into()))
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title("K캡처 영역 선택")
         .position(info.origin.0, info.origin.1)
         .inner_size(width, height)
@@ -364,69 +422,65 @@ fn open_window(app: &AppHandle, number: usize, info: &MonitorInfo) -> tauri::Res
     Ok(())
 }
 
-/// 모든 모니터를 먼저 찍은 뒤 영역 선택 화면을 연다. 저장하거나 취소하면 프로그램이 끝난다.
-pub fn run(options: ShotOptions) -> anyhow::Result<()> {
+/// 모든 모니터를 먼저 찍은 뒤 영역 선택 화면을 연다. 이미 열려 있으면 아무것도 하지 않는다.
+///
+/// 화면 조작 스레드가 아닌 곳에서 부른다.
+pub fn open(app: &AppHandle, options: ShotOptions, mode: StartMode) -> anyhow::Result<()> {
+    let selecting = app.state::<Selecting>();
+    if lock(&selecting.session).is_some() {
+        return Ok(());
+    }
     let started = Instant::now();
     let settings = Settings::load(&default_config_path()?)?;
     let capturer = system_capturer();
+    let id = selecting.count.fetch_add(1, Ordering::Relaxed);
     let mut screens = HashMap::new();
     let mut windows = Vec::new();
     for (number, info) in (1..).zip(capturer.monitors()?) {
         let frame = capturer.grab(&CaptureTarget::Monitor { id: info.id })?;
-        screens.insert(label(number), Screen::new(info, frame));
-        windows.push((number, info));
+        let label = format!("selector-{id}-{number}");
+        screens.insert(label.clone(), Screen::new(info, frame));
+        windows.push((label, info));
     }
     anyhow::ensure!(!windows.is_empty(), "연결된 모니터가 없습니다");
     let expected = windows.len();
-    let shared = Shared {
-        screens: Mutex::new(screens),
-        settings: Mutex::new(settings),
-        ready: Mutex::new(HashSet::new()),
-        options,
-        started,
-    };
-
-    tauri::Builder::default()
-        .manage(shared)
-        .register_uri_scheme_protocol("frame", |context, request| {
-            frame_response(
-                context.app_handle(),
-                context.webview_label(),
-                request.uri().path(),
-            )
-        })
-        .invoke_handler(tauri::generate_handler![
-            init,
-            ready,
-            fail,
-            focus,
-            pointer,
-            nudge,
-            set_mode,
-            save_preset,
-            confirm,
-            capture_monitor,
-            cancel
-        ])
-        .setup(move |app| {
-            for (number, info) in &windows {
-                open_window(app.handle(), *number, info)?;
-            }
-            let handle = app.handle().clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(READY_TIMEOUT);
-                let ready = handle
-                    .try_state::<Shared>()
-                    .map_or(0, |s| lock(&s.ready).len());
-                if ready < expected {
-                    eprintln!("영역 선택 화면이 준비되지 않아 종료합니다. 다시 실행하세요.");
-                    handle.exit(1);
-                }
+    {
+        let mut current = lock(&selecting.session);
+        if current.is_some() {
+            return Ok(());
+        }
+        *current = Some(Session {
+            screens,
+            settings,
+            options,
+            mode,
+            ready: HashSet::new(),
+            started,
+        });
+    }
+    for (label, info) in &windows {
+        if let Err(e) = open_window(app, label, info) {
+            end(app);
+            return Err(e).context("영역 선택 창을 만들지 못했습니다");
+        }
+    }
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(READY_TIMEOUT);
+        let stuck = lock(&handle.state::<Selecting>().session)
+            .as_ref()
+            .is_some_and(|s| {
+                s.ready.len() < expected && s.screens.keys().any(|k| k == &windows[0].0)
             });
-            Ok(())
-        })
-        .run(tauri::generate_context!())
-        .context("영역 선택 화면을 실행하지 못했습니다")
+        if stuck {
+            end(&handle);
+            crate::gui::report_error(
+                &handle,
+                "영역 선택 화면이 준비되지 않았습니다. 다시 시도하세요.",
+            );
+        }
+    });
+    Ok(())
 }
 
 #[cfg(test)]
@@ -453,6 +507,12 @@ mod tests {
         let selected = screen.selected().unwrap();
         assert_eq!((selected.width(), selected.height()), (201, 100));
         assert_eq!(screen.view(view, false).shown, Some((100.5, 50.0)));
+    }
+
+    #[test]
+    fn window_label_ends_with_monitor_number() {
+        assert_eq!(number_of("selector-3-2"), Some(2));
+        assert_eq!(number_of("selector"), None);
     }
 
     #[test]

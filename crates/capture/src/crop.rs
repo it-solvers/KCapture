@@ -36,6 +36,33 @@ pub fn crop(frame: &Frame, rect: Rect) -> Result<Frame, CaptureError> {
     )?)
 }
 
+/// 가로·세로가 `max` 이하가 되도록 픽셀을 건너뛰어 줄인 작은 그림을 만든다.
+pub fn thumbnail(frame: &Frame, max: (u32, u32)) -> Result<Frame, CaptureError> {
+    let step = frame
+        .width()
+        .div_ceil(max.0.max(1))
+        .max(frame.height().div_ceil(max.1.max(1)))
+        .max(1) as usize;
+    let bytes = frame.format().bytes_per_pixel() as usize;
+    let stride = frame.width() as usize * bytes;
+    let width = (frame.width() as usize).div_ceil(step);
+    let height = (frame.height() as usize).div_ceil(step);
+    let mut data = Vec::with_capacity(width * height * bytes);
+    for line in frame.data().chunks_exact(stride.max(1)).step_by(step) {
+        for pixel in line.chunks(bytes).step_by(step) {
+            data.extend_from_slice(pixel);
+        }
+    }
+    let size = |v: usize| u32::try_from(v).map_err(|_| CaptureError::InvalidRegion);
+    Ok(Frame::new(
+        size(width)?,
+        size(height)?,
+        frame.format(),
+        frame.timestamp(),
+        data,
+    )?)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -65,6 +92,14 @@ mod tests {
             [1, 1, 0, 255, 2, 1, 0, 255, 1, 2, 0, 255, 2, 2, 0, 255]
         );
         assert_eq!(crop(&frame(), rect(0, 0, 4, 3)).unwrap(), frame());
+    }
+
+    #[test]
+    fn thumbnail_fits_inside_limit() {
+        let small = thumbnail(&frame(), (2, 2)).unwrap();
+        assert_eq!((small.width(), small.height()), (2, 2));
+        assert_eq!(&small.data()[4..8], [2, 0, 0, 255]);
+        assert_eq!(thumbnail(&frame(), (100, 100)).unwrap(), frame());
     }
 
     #[test]

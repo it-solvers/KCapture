@@ -10,8 +10,10 @@ KCapture-platform.workspace = true
 KCapture-core.workspace = true
 anyhow = "1.0.105"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
-tauri = "2"
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 serde = { version = "1", features = ["derive"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-dialog = "2"
 
 [lints]
 workspace = true

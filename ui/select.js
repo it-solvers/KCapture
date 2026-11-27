@@ -254,9 +254,12 @@ async function start() {
     return card;
   }));
   const screen = $('screen');
-  screen.src = convertFileSrc(`selector-${info.number}`, 'frame');
+  screen.src = convertFileSrc(appWindow.label, 'frame');
   await screen.decode();
   await invoke('ready');
+  if (info.mode === 'fixed') useFixed();
+  // 전체 화면은 모니터가 둘 이상일 때만 이 화면을 거친다. 선택 창은 첫 모니터에만 띄운다.
+  if (info.mode === 'full' && info.number === 1) fullScreen();
 }
 
 start().catch((error) => invoke('fail', { message: String(error) }));

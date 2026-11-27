@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>K캡처 알림</title>
+  <link rel="stylesheet" href="notify.css">
+</head>
+<body class="toast">
+  <div class="row">
+    <img id="thumb" alt="">
+    <div class="text">
+      <b>스크린샷을 저장했습니다</b>
+      <small id="file"></small>
+    </div>
+    <button id="close" class="x" type="button" aria-label="닫기">×</button>
+  </div>
+  <div><span id="copied" hidden>클립보드에도 복사했습니다</span></div>
+  <div class="actions">
+    <button id="open" type="button">열기</button>
+    <button id="reveal" type="button">폴더에서 보기</button>
+  </div>
+  <script src="toast.js"></script>
+</body>
+</html>

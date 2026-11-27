@@ -13,6 +13,7 @@ use crate::cli::{Command, ShotOptions, USAGE};
 
 pub fn execute(command: Command) -> anyhow::Result<()> {
     match command {
+        Command::App => crate::gui::run(crate::gui::Mode::Tray)?,
         Command::Help => {
             println!("K캡처 {}", env!("CARGO_PKG_VERSION"));
             println!("설정 파일: {}", default_config_path()?.display());
@@ -30,21 +31,29 @@ pub fn execute(command: Command) -> anyhow::Result<()> {
         Command::Shot(options) => {
             let settings = Settings::load(&default_config_path()?)?;
             let frame = grab(&system_capturer(), options.monitor)?;
-            store(&frame, &settings, &options)?;
+            if store(&frame, &settings, &options)?.warning.is_some() {
+                anyhow::bail!("클립보드 복사에 실패했습니다");
+            }
         }
-        Command::Select(options) => crate::select::run(options)?,
+        Command::Select(options) => crate::gui::run(crate::gui::Mode::Once(options))?,
     }
     Ok(())
 }
 
+/// 저장 결과.
+#[derive(Debug, Clone)]
+pub struct Stored {
+    pub path: PathBuf,
+    /// 클립보드에도 복사했는지 여부.
+    pub copied: bool,
+    /// 저장 뒤의 복사 실패 안내.
+    pub warning: Option<String>,
+}
+
 /// 프레임을 설정과 옵션에 따라 저장하고, 필요하면 클립보드에 복사한 뒤 결과를 출력한다.
 ///
-/// 저장에 실패하면 오류를 돌려준다. 저장 뒤의 복사 실패는 `Ok(Some(안내))`로 돌려준다.
-pub fn store(
-    frame: &Frame,
-    settings: &Settings,
-    options: &ShotOptions,
-) -> anyhow::Result<Option<String>> {
+/// 저장에 실패하면 오류를 돌려준다. 저장 뒤의 복사 실패는 [`Stored::warning`]에 담는다.
+pub fn store(frame: &Frame, settings: &Settings, options: &ShotOptions) -> anyhow::Result<Stored> {
     let path = save_frame(frame, settings, options, now())?;
     println!(
         "저장했습니다: {} ({}×{} 픽셀)",
@@ -52,15 +61,25 @@ pub fn store(
         frame.width(),
         frame.height()
     );
+    let mut stored = Stored {
+        path,
+        copied: false,
+        warning: None,
+    };
     if options.clipboard.unwrap_or(settings.save.copy_to_clipboard) {
-        if let Err(e) = kcapture_platform::copy_image(frame) {
-            let warning = format!("파일은 저장되었습니다. {e}");
-            eprintln!("{warning}");
-            return Ok(Some(warning));
+        match kcapture_platform::copy_image(frame) {
+            Ok(()) => {
+                stored.copied = true;
+                println!("클립보드에 복사했습니다");
+            }
+            Err(e) => {
+                let warning = format!("파일은 저장되었습니다. {e}");
+                eprintln!("{warning}");
+                stored.warning = Some(warning);
+            }
         }
-        println!("클립보드에 복사했습니다");
     }
-    Ok(None)
+    Ok(stored)
 }
 
 /// 번호(1부터, 기본 1)에 해당하는 모니터를 찍는다.

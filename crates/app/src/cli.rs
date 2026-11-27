@@ -7,6 +7,7 @@ use anyhow::{Context, bail};
 use kcapture_core::settings::ImageFormat;
 
 pub const USAGE: &str = "사용법:
+  KCapture                           메뉴 막대 앱 실행
   KCapture monitors                  모니터 목록
   KCapture shot [옵션]               모니터 전체를 캡처해 저장
     --monitor 번호                   monitors에 나온 번호(기본: 1, 주 모니터)
@@ -19,6 +20,8 @@ pub const USAGE: &str = "사용법:
 /// 실행할 명령.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
+    /// 메뉴 막대에 상주하는 앱을 실행한다.
+    App,
     Help,
     Monitors,
     Shot(ShotOptions),
@@ -26,7 +29,7 @@ pub enum Command {
 }
 
 /// 스크린샷 옵션. 없는 값은 설정을 따른다.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ShotOptions {
     /// 1부터 세는 모니터 번호.
     pub monitor: Option<usize>,
@@ -38,7 +41,7 @@ pub struct ShotOptions {
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> anyhow::Result<Command> {
     let mut args = args.into_iter();
     let Some(first) = args.next() else {
-        return Ok(Command::Help);
+        return Ok(Command::App);
     };
     match first.to_str() {
         Some("help" | "--help" | "-h") => Ok(Command::Help),
@@ -102,7 +105,8 @@ mod tests {
 
     #[test]
     fn parses_commands() {
-        assert_eq!(run(&[]).unwrap(), Command::Help);
+        assert_eq!(run(&[]).unwrap(), Command::App);
+        assert_eq!(run(&["help"]).unwrap(), Command::Help);
         assert_eq!(run(&["monitors"]).unwrap(), Command::Monitors);
         assert_eq!(
             run(&["shot"]).unwrap(),
