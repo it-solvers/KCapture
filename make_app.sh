@@ -29,6 +29,13 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist" >/dev/null
-# 개발자 서명 없이 이 컴퓨터에서만 쓰는 임시 서명이다.
-codesign --force --sign - "$app"
+# 개발용 자체 서명 인증서가 있으면 그것으로 서명한다. 다시 빌드해도 macOS가 같은 앱으로
+# 인식해 권한이 유지된다. 배포용 서명이 아니다. 없으면 임시 서명을 쓴다.
+identity="KCapture Dev"
+if security find-identity -p codesigning | grep -q "\"$identity\""; then
+    codesign --force --sign "$identity" "$app"
+else
+    echo "주의: '$identity' 인증서가 없어 임시 서명합니다. 다시 빌드하면 권한을 다시 허용해야 합니다."
+    codesign --force --sign - "$app"
+fi
 echo "만들었습니다: $PWD/$app"
