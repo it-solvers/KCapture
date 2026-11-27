@@ -12,7 +12,9 @@ pub const USAGE: &str = "사용법:
     --monitor 번호                   monitors에 나온 번호(기본: 1, 주 모니터)
     --format png|jpeg                저장 형식(기본: 설정값)
     --out 폴더                       저장 폴더(기본: 설정값)
-    --clipboard | --no-clipboard     클립보드 복사(기본: 설정값)";
+    --clipboard | --no-clipboard     클립보드 복사(기본: 설정값)
+  KCapture select [옵션]             화면에서 영역 또는 고정 크기를 골라 저장
+    --format, --out, --clipboard, --no-clipboard는 shot과 같음";
 
 /// 실행할 명령.
 #[derive(Debug, PartialEq, Eq)]
@@ -20,6 +22,7 @@ pub enum Command {
     Help,
     Monitors,
     Shot(ShotOptions),
+    Select(ShotOptions),
 }
 
 /// 스크린샷 옵션. 없는 값은 설정을 따른다.
@@ -44,6 +47,13 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> anyhow::Result<Command
             Some(extra) => bail!("알 수 없는 옵션입니다: {}\n{USAGE}", extra.display()),
         },
         Some("shot") => parse_shot(args).map(Command::Shot),
+        Some("select") => {
+            let options = parse_shot(args)?;
+            if options.monitor.is_some() {
+                bail!("select에는 --monitor를 쓸 수 없습니다. 화면에서 고르세요.");
+            }
+            Ok(Command::Select(options))
+        }
         _ => bail!("알 수 없는 명령입니다: {}\n{USAGE}", first.display()),
     }
 }
@@ -129,6 +139,7 @@ mod tests {
             &["shot", "--out", "--no-clipboard"],
             &["shot", "--format", "gif"],
             &["shot", "--unknown"],
+            &["select", "--monitor", "1"],
         ] {
             assert!(run(args).is_err(), "{args:?}");
         }

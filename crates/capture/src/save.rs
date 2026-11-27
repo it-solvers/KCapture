@@ -69,6 +69,38 @@ pub fn save_new(
     Err(SaveError::NoFreeName(dir.to_owned()))
 }
 
+/// 화면에 띄우기 위한 BMP(압축하지 않는 이미지 형식) 데이터를 만든다. 빠르게 만들 수 있다.
+pub fn to_bmp(frame: &Frame) -> Result<Vec<u8>, SaveError> {
+    const HEADER: u32 = 14 + 40;
+    let too_big = || {
+        SaveError::Encode(image::ImageError::Limits(
+            image::error::LimitError::from_kind(image::error::LimitErrorKind::DimensionError),
+        ))
+    };
+    let pixels = match frame.format() {
+        PixelFormat::Bgra8 => frame.data(),
+    };
+    let total = u32::try_from(pixels.len())
+        .ok()
+        .and_then(|n| n.checked_add(HEADER))
+        .ok_or_else(too_big)?;
+    let width = i32::try_from(frame.width()).map_err(|_| too_big())?;
+    let height = i32::try_from(frame.height()).map_err(|_| too_big())?;
+    let mut out = Vec::with_capacity(total as usize);
+    out.extend_from_slice(b"BM");
+    for value in [total, 0, HEADER, 40] {
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    out.extend_from_slice(&width.to_le_bytes());
+    // 높이가 음수면 위에서 아래 순서의 데이터다.
+    out.extend_from_slice(&(-height).to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&32u16.to_le_bytes());
+    out.resize(HEADER as usize, 0);
+    out.extend_from_slice(pixels);
+    Ok(out)
+}
+
 fn encode(frame: &Frame, format: ImageFormat, jpeg_quality: u8) -> Result<Vec<u8>, SaveError> {
     // 화면은 불투명하므로 투명도를 빼고 RGB로 저장한다.
     let rgb: Vec<u8> = match frame.format() {
@@ -125,6 +157,18 @@ mod tests {
         assert_eq!(jpeg, dir.join("a.jpg"));
         assert_eq!(image::open(&jpeg).unwrap().to_rgb8().dimensions(), (3, 2));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn bmp_has_header_size_and_pixels() {
+        let data = [10, 20, 30, 255].repeat(6);
+        let frame = Frame::new(3, 2, PixelFormat::Bgra8, Duration::ZERO, data.clone()).unwrap();
+        let bmp = to_bmp(&frame).unwrap();
+        assert_eq!(&bmp[..2], b"BM");
+        assert_eq!(bmp.len(), 54 + data.len());
+        assert_eq!(bmp[18..22], 3i32.to_le_bytes());
+        assert_eq!(bmp[22..26], (-2i32).to_le_bytes());
+        assert_eq!(bmp[54..], data);
     }
 
     #[test]

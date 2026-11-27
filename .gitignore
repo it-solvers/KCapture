@@ -1,3 +1,4 @@
 .DS_Store
 target/
 spikes/out/
+crates/app/gen/

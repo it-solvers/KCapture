@@ -1,5 +1,6 @@
 //! 스크린샷: 화면 수집 공통 인터페이스, OS별 구현, 이미지 저장.
 
+mod crop;
 mod error;
 pub mod fake;
 #[cfg(target_os = "macos")]
@@ -10,8 +11,9 @@ mod unsupported;
 
 use kcapture_core::{CaptureTarget, Frame, MonitorInfo};
 
+pub use crop::crop;
 pub use error::CaptureError;
-pub use save::{SaveError, save_new};
+pub use save::{SaveError, save_new, to_bmp};
 
 /// 화면 한 장을 찍는 공통 인터페이스.
 pub trait ScreenCapturer {

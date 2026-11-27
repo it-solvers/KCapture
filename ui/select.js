@@ -1,0 +1,262 @@
+// 영역 선택 화면. 좌표 계산은 하지 않고 마우스·키 입력을 Rust에 보낸 뒤 돌려받은 상태를 그린다.
+'use strict';
+
+const { invoke, convertFileSrc } = window.__TAURI__.core;
+const appWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
+const $ = (id) => document.getElementById(id);
+
+let info = null;
+let image = { w: 1, h: 1 };
+let state = { rect: null, fixed: false };
+let dragging = false;
+let busy = false;
+let chosen = 1;
+
+const viewSize = () => [window.innerWidth, window.innerHeight];
+
+function showMessage(text) {
+  $('message').textContent = text;
+  $('message').hidden = !text;
+}
+
+// 요청은 순서대로 하나씩 보낸다. 움직임은 가장 최근 것만 보낸다.
+let chain = Promise.resolve();
+let pendingMove = null;
+
+function send(command, args) {
+  chain = chain
+    .then(() => invoke(command, args))
+    .then((view) => { if (view) render(view); })
+    .catch((error) => showMessage(String(error)));
+  return chain;
+}
+
+function pointer(phase, event, kind) {
+  return send('pointer', { phase, kind, point: [event.clientX, event.clientY], view: viewSize() });
+}
+
+function queueMove(phase, event) {
+  const scheduled = pendingMove !== null;
+  pendingMove = { phase, point: [event.clientX, event.clientY] };
+  if (scheduled) return;
+  chain = chain
+    .then(() => {
+      const move = pendingMove;
+      pendingMove = null;
+      return move && invoke('pointer', { ...move, kind: null, view: viewSize() });
+    })
+    .then((view) => { if (view) render(view); })
+    .catch((error) => showMessage(String(error)));
+}
+
+function render(view) {
+  state = view;
+  const rect = view.rect;
+  $('stage').classList.toggle('fixed', view.fixed);
+  $('rect').hidden = !rect;
+  $('label').hidden = !rect;
+  $('dim').hidden = !!rect;
+  if (view.reduced) showMessage('모니터보다 커서 모니터 크기로 줄였습니다');
+  if (!rect) return;
+
+  const percent = (value, total) => `${(value / total) * 100}%`;
+  Object.assign($('rect').style, {
+    left: percent(rect.x, image.w),
+    top: percent(rect.y, image.h),
+    width: percent(rect.w, image.w),
+    height: percent(rect.h, image.h),
+  });
+
+  const [shownW, shownH] = view.shown.map((v) => Math.round(v * 10) / 10);
+  $('label-size').textContent = view.fixed ? `${rect.w} × ${rect.h} 픽셀` : `${rect.w} × ${rect.h}`;
+  const notes = [`x ${rect.x} · y ${rect.y}`];
+  if (shownW !== rect.w || shownH !== rect.h) notes.push(`화면에서 보이는 크기 ${shownW} × ${shownH}`);
+  $('label-note').textContent = notes.join('  ·  ');
+
+  const box = $('rect').getBoundingClientRect();
+  const label = $('label');
+  const top = box.top >= 40 ? box.top - 36 : box.top + 8;
+  label.style.left = `${Math.max(4, Math.min(box.left, window.innerWidth - label.offsetWidth - 4))}px`;
+  label.style.top = `${top}px`;
+}
+
+function inputSize() {
+  const read = (id) => Number($(id).value.trim());
+  const size = [read('width'), read('height')];
+  const valid = size.every((v) => Number.isInteger(v) && v >= 1 && v <= 100000);
+  if (!valid) showMessage('가로와 세로는 1 이상의 숫자로 입력하세요');
+  return valid ? size : null;
+}
+
+function markMode(fixed) {
+  $('mode-region').classList.toggle('on', !fixed);
+  $('mode-fixed').classList.toggle('on', fixed);
+  $('fixed-bar').hidden = !fixed;
+}
+
+function useRegion() {
+  markMode(false);
+  showMessage('');
+  send('set_mode', { size: null, view: viewSize() });
+}
+
+function useFixed() {
+  markMode(true);
+  const size = inputSize();
+  if (!size) return;
+  showMessage('');
+  for (const button of $('presets').children) {
+    button.classList.toggle('on', button.textContent === `${size[0]}×${size[1]}`);
+  }
+  send('set_mode', { size, view: viewSize() });
+}
+
+function drawPresets(presets) {
+  $('presets').replaceChildren(...presets.map(([w, h]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `${w}×${h}`;
+    button.addEventListener('click', () => {
+      $('width').value = w;
+      $('height').value = h;
+      useFixed();
+    });
+    return button;
+  }));
+}
+
+// 저장 요청. 성공하면 프로그램이 끝나고, 실패하면 이유를 보여 준다.
+function save(command, args) {
+  if (busy) return;
+  busy = true;
+  showMessage('');
+  chain
+    .then(() => invoke(command, args))
+    .catch((error) => { busy = false; showMessage(String(error)); });
+}
+
+function confirmSelection() {
+  if (!state.rect) {
+    showMessage('먼저 영역을 고르세요');
+    return;
+  }
+  save('confirm');
+}
+
+function chooseMonitor(number) {
+  chosen = number;
+  [...$('cards').children].forEach((card, i) => card.classList.toggle('on', i + 1 === number));
+}
+
+function fullScreen() {
+  if (info.monitors.length === 1) {
+    save('capture_monitor', { number: 1 });
+    return;
+  }
+  chooseMonitor(info.number);
+  $('chooser').hidden = false;
+  document.activeElement.blur();
+}
+
+const stage = $('stage');
+stage.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  document.activeElement.blur();
+  showMessage('');
+  if (state.fixed) {
+    pointer('click', event, null);
+    return;
+  }
+  const kind = event.target.dataset.kind || (event.target === $('rect') ? 'move' : 'new');
+  dragging = true;
+  stage.setPointerCapture(event.pointerId);
+  pointer('start', event, kind);
+});
+stage.addEventListener('pointermove', (event) => {
+  if (dragging) queueMove('drag', event);
+  else if (state.fixed) queueMove('hover', event);
+});
+const endDrag = (event) => {
+  if (!dragging) return;
+  dragging = false;
+  pointer('end', event, null);
+};
+stage.addEventListener('pointerup', endDrag);
+stage.addEventListener('pointercancel', endDrag);
+document.documentElement.addEventListener('mouseenter', () => invoke('focus').catch(() => {}));
+document.addEventListener('contextmenu', (event) => event.preventDefault());
+
+const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+document.addEventListener('keydown', (event) => {
+  if (event.isComposing) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    invoke('cancel');
+    return;
+  }
+  if (!$('chooser').hidden) {
+    const number = Number(event.key);
+    if (number >= 1 && number <= info.monitors.length) chooseMonitor(number);
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      save('capture_monitor', { number: chosen });
+    }
+    return;
+  }
+  if (event.target.tagName === 'INPUT') {
+    if (event.key === 'Enter') event.target.blur();
+    return;
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    confirmSelection();
+  } else if (arrows[event.key]) {
+    event.preventDefault();
+    const step = event.shiftKey ? 10 : 1;
+    const [x, y] = arrows[event.key];
+    send('nudge', { dx: x * step, dy: y * step, view: viewSize() });
+  }
+});
+
+$('mode-full').addEventListener('click', fullScreen);
+$('mode-region').addEventListener('click', useRegion);
+$('mode-fixed').addEventListener('click', useFixed);
+$('shot').addEventListener('click', confirmSelection);
+$('width').addEventListener('input', useFixed);
+$('height').addEventListener('input', useFixed);
+$('save-preset').addEventListener('click', () => {
+  const size = inputSize();
+  if (!size) return;
+  invoke('save_preset', { width: size[0], height: size[1] })
+    .then((presets) => { drawPresets(presets); useFixed(); })
+    .catch((error) => showMessage(String(error)));
+});
+$('chooser-cancel').addEventListener('click', () => invoke('cancel'));
+$('chooser-ok').addEventListener('click', () => save('capture_monitor', { number: chosen }));
+
+async function start() {
+  appWindow.listen('cleared', () => render({ ...state, rect: null }));
+  info = await invoke('init');
+  const mine = info.monitors.find((m) => m.number === info.number);
+  image = { w: mine.width, h: mine.height };
+  drawPresets(info.presets);
+  $('cards').replaceChildren(...info.monitors.map((m) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    const name = document.createElement('span');
+    name.textContent = `모니터 ${m.number} · ${m.builtin ? '내장 디스플레이' : '외장 모니터'}`;
+    const size = document.createElement('small');
+    size.textContent = `${m.width} × ${m.height} 픽셀 · 배율 ${m.scale}배`;
+    const number = document.createElement('b');
+    number.textContent = m.number;
+    card.append(number, name, size);
+    card.addEventListener('click', () => chooseMonitor(m.number));
+    return card;
+  }));
+  const screen = $('screen');
+  screen.src = convertFileSrc(`selector-${info.number}`, 'frame');
+  await screen.decode();
+  await invoke('ready');
+}
+
+start().catch((error) => invoke('fail', { message: String(error) }));

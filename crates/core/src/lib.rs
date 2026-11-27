@@ -3,6 +3,7 @@
 mod error;
 pub mod file_name;
 mod monitor;
+pub mod selection;
 pub mod settings;
 mod types;
 

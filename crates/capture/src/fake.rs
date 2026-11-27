@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use kcapture_core::{CaptureTarget, Error, Frame, MonitorId, MonitorInfo, PixelFormat};
 
-use crate::{CaptureError, ScreenCapturer};
+use crate::{CaptureError, ScreenCapturer, crop};
 
 /// 정해진 모니터 목록을 돌려주고 단색 화면을 찍는 가짜 구현.
 #[derive(Debug, Clone)]
@@ -23,6 +23,8 @@ impl FakeCapturer {
                 height,
                 scale: 1.0,
                 is_primary: id == 100,
+                is_builtin: id == 100,
+                origin: (0.0, 0.0),
             })
             .collect();
         Self { monitors }
@@ -35,8 +37,10 @@ impl ScreenCapturer for FakeCapturer {
     }
 
     fn grab(&self, target: &CaptureTarget) -> Result<Frame, CaptureError> {
-        let CaptureTarget::Monitor { id } = *target else {
-            return Err(Error::Unsupported("영역·창 캡처").into());
+        let (id, region) = match *target {
+            CaptureTarget::Monitor { id } => (id, None),
+            CaptureTarget::Region { monitor, rect } => (monitor, Some(rect)),
+            CaptureTarget::Window { .. } => return Err(Error::Unsupported("창 캡처").into()),
         };
         let m = self
             .monitors
@@ -45,12 +49,10 @@ impl ScreenCapturer for FakeCapturer {
             .ok_or(CaptureError::MonitorNotFound(id))?;
         // BGRA 순서: 파랑 10, 초록 20, 빨강 30.
         let data = [10, 20, 30, 255].repeat(m.width as usize * m.height as usize);
-        Ok(Frame::new(
-            m.width,
-            m.height,
-            PixelFormat::Bgra8,
-            Duration::ZERO,
-            data,
-        )?)
+        let frame = Frame::new(m.width, m.height, PixelFormat::Bgra8, Duration::ZERO, data)?;
+        match region {
+            Some(rect) => crop(&frame, rect),
+            None => Ok(frame),
+        }
     }
 }

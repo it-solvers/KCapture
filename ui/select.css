@@ -1,0 +1,54 @@
+/* 화면 설계서의 영역 선택·고정 크기·모니터 선택 화면을 따른다. */
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; color: #f4f4f5; background: #000; user-select: none; -webkit-user-select: none; }
+[hidden] { display: none !important; }
+button { font: inherit; font-size: 14px; cursor: pointer; }
+button:disabled { cursor: default; opacity: .4; }
+
+#screen { position: fixed; inset: 0; width: 100%; height: 100%; }
+#stage { position: fixed; inset: 0; cursor: crosshair; overflow: hidden; touch-action: none; }
+#dim { position: absolute; inset: 0; background: rgba(10, 12, 18, .55); }
+#rect { position: absolute; outline: 2px solid #4c8dff; box-shadow: 0 0 0 100000px rgba(10, 12, 18, .55); cursor: move; }
+#stage.fixed, #stage.fixed #rect { cursor: pointer; }
+#stage.fixed .handle { display: none; }
+.handle { position: absolute; width: 10px; height: 10px; margin: -6px 0 0 -6px; background: #fff; border: 2px solid #4c8dff; box-sizing: border-box; }
+.handle[data-kind="nw"] { left: 0; top: 0; cursor: nwse-resize; }
+.handle[data-kind="n"] { left: 50%; top: 0; cursor: ns-resize; }
+.handle[data-kind="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+.handle[data-kind="w"] { left: 0; top: 50%; cursor: ew-resize; }
+.handle[data-kind="e"] { left: 100%; top: 50%; cursor: ew-resize; }
+.handle[data-kind="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
+.handle[data-kind="s"] { left: 50%; top: 100%; cursor: ns-resize; }
+.handle[data-kind="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
+#label { position: absolute; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; background: #18181b; border-radius: 6px; font-size: 13px; white-space: nowrap; pointer-events: none; }
+#label span { color: #a1a1aa; }
+
+.pill { position: fixed; left: 50%; transform: translateX(-50%); top: 48px; padding: 7px 16px; background: rgba(24, 24, 27, .92); border-radius: 16px; font-size: 13px; color: #e4e4e7; white-space: nowrap; }
+#hint { pointer-events: none; }
+#message { top: 92px; background: rgba(127, 29, 29, .96); max-width: 90%; white-space: normal; z-index: 3; }
+
+#dock { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.bar { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 0 12px; background: rgba(24, 24, 27, .95); border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); white-space: nowrap; font-size: 13px; color: #d4d4d8; }
+.bar button { height: 44px; padding: 0 18px; border: 1px solid #52525b; background: transparent; color: #fff; border-radius: 10px; }
+.bar button.record { border: 0; background: #ff5a5f; color: #1a0507; font-weight: 700; }
+.segment { display: flex; gap: 2px; padding: 3px; background: #27272a; border-radius: 10px; }
+.segment button { border: 0; color: #d4d4d8; border-radius: 8px; }
+.segment button.on { background: #4c8dff; color: #0b1220; font-weight: 700; }
+.divider { width: 1px; height: 36px; background: #3f3f46; }
+.bar label { display: flex; align-items: center; gap: 8px; }
+.bar input { width: 84px; height: 40px; border: 1px solid #4c8dff; background: #18181b; color: #fff; border-radius: 8px; font: inherit; font-size: 15px; text-align: center; }
+#presets { display: flex; gap: 8px; }
+#presets button.on { border-color: #4c8dff; background: #1e3a6e; }
+.bar button.dashed { border: 1px dashed #71717a; color: #d4d4d8; }
+
+#chooser { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; background: rgba(10, 12, 18, .85); z-index: 2; }
+#chooser h1 { margin: 0; font-size: 22px; }
+#chooser p { margin: 0; font-size: 13px; color: #e4e4e7; }
+#cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 40px; }
+#cards button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 340px; height: 220px; border: 2px solid #52525b; border-radius: 10px; background: #23324a; color: #fff; }
+#cards button.on { border: 4px solid #4c8dff; }
+#cards b { font-size: 20px; }
+#cards small { color: #c7d3e8; font-size: 12px; }
+.actions { display: flex; gap: 12px; }
+.actions button { height: 44px; padding: 0 20px; border: 1px solid #52525b; background: transparent; color: #fff; border-radius: 10px; }
+.actions button.primary { border: 0; background: #4c8dff; color: #0b1220; font-weight: 700; }

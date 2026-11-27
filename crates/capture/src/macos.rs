@@ -12,7 +12,7 @@ use screencapturekit::cv::CVPixelBufferLockFlags;
 use screencapturekit::prelude::*;
 use screencapturekit::screenshot_manager::{CGImageExt, SCScreenshotManager};
 
-use crate::{CaptureError, ScreenCapturer};
+use crate::{CaptureError, ScreenCapturer, crop};
 
 /// macOS 13에서 첫 프레임을 기다리는 최대 시간.
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(5);
@@ -31,38 +31,44 @@ impl ScreenCapturer for MacCapturer {
     }
 
     fn grab(&self, target: &CaptureTarget) -> Result<Frame, CaptureError> {
-        let CaptureTarget::Monitor { id } = *target else {
-            return Err(Error::Unsupported("영역·창 캡처").into());
-        };
-        let display = shareable_content()?
-            .displays()
-            .into_iter()
-            .find(|d| d.display_id() == id.0)
-            .ok_or(CaptureError::MonitorNotFound(id))?;
-        let info = monitor_info(&display)?;
-        let filter = SCContentFilter::create()
-            .with_display(&display)
-            .with_excluding_windows(&[])
-            .build()
-            .map_err(failed)?;
-        let config = SCStreamConfiguration::new()
-            .with_width(info.width)
-            .with_height(info.height)
-            .with_pixel_format(screencapturekit::prelude::PixelFormat::BGRA)
-            // 색 정보 없이 저장해도 색이 달라지지 않도록 sRGB(표준 색 공간)로 받는다.
-            .with_color_space_name("kCGColorSpaceSRGB")
-            .map_err(failed)?
-            .with_shows_cursor(false);
-        // 단일 캡처는 macOS 14부터 제공된다.
-        if NSProcessInfo::processInfo()
-            .operatingSystemVersion()
-            .majorVersion
-            >= 14
-        {
-            single_shot(&filter, &config)
-        } else {
-            first_stream_frame(&filter, &config)
+        match *target {
+            CaptureTarget::Monitor { id } => grab_monitor(id),
+            CaptureTarget::Region { monitor, rect } => crop(&grab_monitor(monitor)?, rect),
+            CaptureTarget::Window { .. } => Err(Error::Unsupported("창 캡처").into()),
         }
+    }
+}
+
+/// 모니터 전체를 한 장 찍는다.
+fn grab_monitor(id: MonitorId) -> Result<Frame, CaptureError> {
+    let display = shareable_content()?
+        .displays()
+        .into_iter()
+        .find(|d| d.display_id() == id.0)
+        .ok_or(CaptureError::MonitorNotFound(id))?;
+    let info = monitor_info(&display)?;
+    let filter = SCContentFilter::create()
+        .with_display(&display)
+        .with_excluding_windows(&[])
+        .build()
+        .map_err(failed)?;
+    let config = SCStreamConfiguration::new()
+        .with_width(info.width)
+        .with_height(info.height)
+        .with_pixel_format(screencapturekit::prelude::PixelFormat::BGRA)
+        // 색 정보 없이 저장해도 색이 달라지지 않도록 sRGB(표준 색 공간)로 받는다.
+        .with_color_space_name("kCGColorSpaceSRGB")
+        .map_err(failed)?
+        .with_shows_cursor(false);
+    // 단일 캡처는 macOS 14부터 제공된다.
+    if NSProcessInfo::processInfo()
+        .operatingSystemVersion()
+        .majorVersion
+        >= 14
+    {
+        single_shot(&filter, &config)
+    } else {
+        first_stream_frame(&filter, &config)
     }
 }
 
@@ -96,6 +102,8 @@ fn monitor_info(display: &SCDisplay) -> Result<MonitorInfo, CaptureError> {
         height: pixels(display.height()),
         scale,
         is_primary: id == CGDisplay::main().id,
+        is_builtin: cg.is_builtin(),
+        origin: (cg.bounds().origin.x, cg.bounds().origin.y),
     })
 }
 

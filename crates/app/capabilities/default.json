@@ -1,0 +1,6 @@
+{
+  "identifier": "selector",
+  "description": "영역 선택 창",
+  "windows": ["selector-*"],
+  "permissions": ["core:default"]
+}

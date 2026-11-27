@@ -1,6 +1,7 @@
-//! K캡처 실행 파일. 지금은 명령줄에서 모니터 목록과 스크린샷을 제공한다.
+//! K캡처 실행 파일. 명령줄에서 스크린샷과 영역 선택 화면을 제공한다.
 
 mod cli;
+mod select;
 mod shot;
 
 use std::process::ExitCode;
