@@ -56,6 +56,7 @@ function render(view) {
   $('rect').hidden = !rect;
   $('label').hidden = !rect;
   $('dim').hidden = !!rect;
+  $('shot').classList.toggle('ready', !!rect);
   if (view.reduced) showMessage('모니터보다 커서 모니터 크기로 줄였습니다');
   if (!rect) return;
 
