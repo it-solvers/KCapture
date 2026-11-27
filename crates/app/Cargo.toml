@@ -1,0 +1,11 @@
+[package]
+name = "k-capture"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+k-capture-core.workspace = true
+
+[lints]
+workspace = true
