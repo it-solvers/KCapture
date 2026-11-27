@@ -35,9 +35,6 @@ button:disabled { cursor: default; opacity: .4; }
 .bar button#shot.ready:hover { background: #1e3a6e; }
 @keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(76, 141, 255, .85); } 100% { box-shadow: 0 0 0 12px rgba(76, 141, 255, 0); } }
 @media (prefers-reduced-motion: reduce) { .bar button#shot.ready { animation: none; box-shadow: 0 0 0 4px rgba(76, 141, 255, .5); } }
-.segment { display: flex; gap: 2px; padding: 3px; background: #27272a; border-radius: 10px; }
-.segment button { border: 0; color: #d4d4d8; border-radius: 8px; }
-.segment button.on { background: #4c8dff; color: #0b1220; font-weight: 700; }
 .divider { width: 1px; height: 36px; background: #3f3f46; }
 .bar label { display: flex; align-items: center; gap: 8px; }
 .bar input { width: 84px; height: 40px; border: 1px solid #4c8dff; background: #18181b; color: #fff; border-radius: 8px; font: inherit; font-size: 15px; text-align: center; }

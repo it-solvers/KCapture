@@ -89,20 +89,9 @@ function inputSize() {
   return valid ? size : null;
 }
 
-function markMode(fixed) {
-  $('mode-region').classList.toggle('on', !fixed);
-  $('mode-fixed').classList.toggle('on', fixed);
-  $('fixed-bar').hidden = !fixed;
-}
-
-function useRegion() {
-  markMode(false);
-  showMessage('');
-  send('set_mode', { size: null, view: viewSize() });
-}
-
+// 고정 크기 입력 줄을 보이고, 입력한 크기의 틀을 놓는다.
 function useFixed() {
-  markMode(true);
+  $('fixed-bar').hidden = false;
   const size = inputSize();
   if (!size) return;
   showMessage('');
@@ -219,9 +208,6 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-$('mode-full').addEventListener('click', fullScreen);
-$('mode-region').addEventListener('click', useRegion);
-$('mode-fixed').addEventListener('click', useFixed);
 $('shot').addEventListener('click', confirmSelection);
 $('width').addEventListener('input', useFixed);
 $('height').addEventListener('input', useFixed);
