@@ -5,8 +5,10 @@ use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
 
+mod change;
 mod paths;
 
+pub use change::{HotkeyTarget, SettingChange};
 pub use paths::{default_config_path, default_save_dir};
 
 /// 설정을 읽거나 저장할 때의 오류.
@@ -318,6 +320,14 @@ impl Settings {
     pub fn validate(&self) -> Result<(), SettingsError> {
         if !(1..=100).contains(&self.save.jpeg_quality) {
             return Err(SettingsError::Invalid("JPEG 화질은 1~100이어야 합니다"));
+        }
+        if self.save.file_name_pattern.trim().is_empty() {
+            return Err(SettingsError::Invalid("파일명 규칙을 입력하세요"));
+        }
+        if self.scroll.settle_timeout_secs == 0 {
+            return Err(SettingsError::Invalid(
+                "최대 대기 시간은 1초 이상이어야 합니다",
+            ));
         }
         if self.scroll.max_height == 0 {
             return Err(SettingsError::Invalid("최대 높이는 1 이상이어야 합니다"));

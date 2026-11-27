@@ -123,7 +123,8 @@ fn save_frame(
     )?)
 }
 
-fn now() -> LocalTime {
+/// 지금의 현지 시각.
+pub fn now() -> LocalTime {
     let now = Local::now();
     LocalTime {
         year: now.year(),

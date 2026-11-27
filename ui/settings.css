@@ -1,0 +1,41 @@
+/* 화면 설계서의 설정 화면(5, 5-1~5-4)을 따른다. */
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { display: flex; background: #fafafa; color: #18181b; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+[hidden] { display: none !important; }
+button { font: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .45; }
+nav { width: 200px; flex: none; box-sizing: border-box; padding: 20px 12px; background: #f0f0f3; display: flex; flex-direction: column; gap: 4px; }
+nav h1 { margin: 0; padding: 0 14px 14px; font-size: 16px; }
+#tabs { display: flex; flex-direction: column; gap: 4px; }
+#tabs button { height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; text-align: left; font-size: 14px; color: #3f3f46; }
+#tabs button.on { background: #e0e7ff; color: #1e3a8a; font-weight: 700; }
+main { flex: 1; min-width: 0; overflow: auto; padding: 24px 32px; box-sizing: border-box; }
+h2 { margin: 0; font-size: 20px; }
+#message { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #fee2e2; color: #7f1d1d; font-size: 13px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#body { margin-top: 8px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 10px 0; min-height: 44px; border-bottom: 1px solid #e4e4e7; }
+.row > .what { flex: 1; min-width: 0; }
+.name { font-size: 14px; font-weight: 500; }
+.desc { margin-top: 2px; font-size: 12px; line-height: 18px; color: #52525b; overflow-wrap: anywhere; }
+.desc.warn { color: #b91c1c; font-weight: 700; }
+.control { flex: none; display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3f3f46; }
+.path { max-width: 260px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.btn { height: 40px; padding: 0 14px; border: 1px solid #a1a1aa; border-radius: 10px; background: #fff; color: #18181b; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.segment { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: #e4e4e7; }
+.segment button { height: 36px; padding: 0 16px; border: 0; border-radius: 6px; background: transparent; color: #3f3f46; font-size: 14px; }
+.segment button.on { background: #fff; color: #18181b; font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
+.toggle { position: relative; width: 46px; height: 24px; border: 0; border-radius: 12px; background: #a1a1aa; padding: 0; }
+.toggle::after { content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 10px; background: #fff; }
+.toggle.on { background: #2563eb; }
+.toggle.on::after { left: 24px; }
+input { height: 40px; box-sizing: border-box; padding: 0 10px; border: 1px solid #d4d4d8; border-radius: 8px; background: #fff; color: #18181b; font: inherit; font-size: 14px; text-align: right; user-select: text; -webkit-user-select: text; }
+input:disabled { opacity: .45; }
+input.wide { width: 220px; }
+input.num { width: 100px; }
+kbd { display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 1px solid #d4d4d8; border-radius: 8px; background: #fff; font: 700 15px inherit; font-family: inherit; letter-spacing: 1px; color: #18181b; }
+kbd.warn { border-color: #dc2626; }
+kbd.waiting { border-color: #2563eb; color: #1d4ed8; font-size: 13px; letter-spacing: 0; }
+.notice { margin-top: 18px; padding: 12px 14px; border-radius: 8px; background: #fff4e5; color: #5c3b00; font-size: 13px; line-height: 20px; }
+.foot { margin-top: 14px; font-size: 12px; line-height: 18px; color: #52525b; }
+.about { padding: 16px 0; border-bottom: 1px solid #e4e4e7; }
+.about b { font-size: 22px; }

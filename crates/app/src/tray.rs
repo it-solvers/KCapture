@@ -1,12 +1,14 @@
 //! 메뉴 막대 아이콘과 전역 단축키(F10).
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::Context;
 use kcapture_capture::{ScreenCapturer, system_capturer};
 use kcapture_core::CaptureTarget;
 use kcapture_core::settings::{HotkeySettings, Settings, default_config_path};
+use tauri::Manager;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -15,7 +17,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::cli::ShotOptions;
 use crate::select::{self, StartMode};
-use crate::{gui, notify};
+use crate::{gui, notify, settings_window};
 
 /// 메뉴나 알림 창이 사라진 뒤에 화면을 찍도록 기다리는 시간.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -56,7 +58,7 @@ impl Action {
     fn available(self) -> bool {
         matches!(
             self,
-            Self::Region | Self::FullScreen | Self::FixedSize | Self::Quit
+            Self::Region | Self::FullScreen | Self::FixedSize | Self::Settings | Self::Quit
         )
     }
 
@@ -88,6 +90,10 @@ fn perform(app: &AppHandle, action: Action) {
     }
     if action == Action::Quit {
         app.exit(0);
+        return;
+    }
+    if action == Action::Settings {
+        settings_window::open(app);
         return;
     }
     // 영역 선택 화면이 열려 있으면 그 화면이 찍히지 않도록 무시한다.
@@ -127,7 +133,7 @@ fn capture(app: &AppHandle, action: Action) -> anyhow::Result<()> {
     }
 }
 
-fn build_menu(app: &App, keys: &HotkeySettings) -> tauri::Result<Menu<tauri::Wry>> {
+fn build_menu(app: &AppHandle, keys: &HotkeySettings) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
     for entry in MENU {
         let Some((action, id, text)) = entry else {
@@ -144,9 +150,29 @@ fn build_menu(app: &App, keys: &HotkeySettings) -> tauri::Result<Menu<tauri::Wry
     Ok(menu)
 }
 
-/// 전역 단축키를 등록하고, 실패한 항목의 이름과 키를 돌려준다.
+/// 등록하지 못한 단축키. 설정 화면에서 보여 준다.
+#[derive(Default)]
+pub struct FailedHotkeys(Mutex<Vec<String>>);
+
+/// 등록하지 못한 단축키 문자열 목록.
+pub fn failed_hotkeys(app: &AppHandle) -> Vec<String> {
+    app.try_state::<FailedHotkeys>()
+        .map(|f| f.0.lock().unwrap_or_else(PoisonError::into_inner).clone())
+        .unwrap_or_default()
+}
+
+/// 전역 단축키를 모두 푼다. 설정 화면에서 새 키를 입력받는 동안 쓴다.
+pub fn pause_hotkeys(app: &AppHandle) {
+    if let Err(e) = app.global_shortcut().unregister_all() {
+        eprintln!("단축키를 해제하지 못했습니다: {e}");
+    }
+}
+
+/// 전역 단축키를 다시 등록하고, 실패한 항목의 이름과 키를 돌려준다.
 fn register_hotkeys(app: &AppHandle, keys: &HotkeySettings) -> Vec<String> {
+    pause_hotkeys(app);
     let mut failed = Vec::new();
+    let mut failed_keys = Vec::new();
     for (action, _, text) in MENU.into_iter().flatten() {
         if !action.available() || !action.is_global() {
             continue;
@@ -164,9 +190,25 @@ fn register_hotkeys(app: &AppHandle, keys: &HotkeySettings) -> Vec<String> {
         if let Err(e) = result {
             eprintln!("단축키 등록 실패({key}): {e}");
             failed.push(format!("{text}({key})"));
+            failed_keys.push(key.to_owned());
         }
     }
+    if let Some(state) = app.try_state::<FailedHotkeys>() {
+        *state.0.lock().unwrap_or_else(PoisonError::into_inner) = failed_keys;
+    }
     failed
+}
+
+/// 바뀐 단축키를 등록하고 메뉴의 단축키 표시를 고친다. 메뉴 막대 앱이 아니면 아무것도 하지 않는다.
+pub fn reload(app: &AppHandle, keys: &HotkeySettings) {
+    let Some(tray) = app.tray_by_id("main") else {
+        return;
+    };
+    register_hotkeys(app, keys);
+    let updated = build_menu(app, keys).and_then(|menu| tray.set_menu(Some(menu)));
+    if let Err(e) = updated {
+        eprintln!("메뉴를 고치지 못했습니다: {e}");
+    }
 }
 
 /// 메뉴 막대 아이콘, 메뉴, 단축키를 준비한다.
@@ -186,7 +228,7 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
         .icon(icon)
         .icon_as_template(true)
         .tooltip("K캡처")
-        .menu(&build_menu(app, &settings.hotkeys)?)
+        .menu(&build_menu(app.handle(), &settings.hotkeys)?)
         .on_menu_event(|app, event| {
             let action = MENU
                 .into_iter()
@@ -232,6 +274,7 @@ mod tests {
             .map(|(action, ..)| Shortcut::from_str(action.hotkey(&keys).unwrap()).unwrap())
             .collect();
         assert_eq!(parsed.len(), 6);
+        assert!(Action::Settings.available() && !Action::Settings.is_global());
         for (i, a) in parsed.iter().enumerate() {
             assert!(parsed[i + 1..].iter().all(|b| b != a));
         }
@@ -239,12 +282,7 @@ mod tests {
 
     #[test]
     fn unfinished_features_are_disabled() {
-        for action in [
-            Action::Scroll,
-            Action::Record,
-            Action::Library,
-            Action::Settings,
-        ] {
+        for action in [Action::Scroll, Action::Record, Action::Library] {
             assert!(!action.available());
         }
     }

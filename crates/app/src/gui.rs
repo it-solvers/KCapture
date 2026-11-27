@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent, http};
 
 use crate::cli::ShotOptions;
 use crate::select::{self, StartMode};
-use crate::{notify, tray};
+use crate::{notify, settings_window, tray};
 
 /// 앱 실행 방식.
 #[derive(Debug)]
@@ -63,7 +63,9 @@ fn on_window_event(window: &Window, event: &WindowEvent) {
         return;
     }
     let app = window.app_handle();
-    if window.label().starts_with("selector-") {
+    if window.label() == settings_window::LABEL {
+        settings_window::closed(app);
+    } else if window.label().starts_with("selector-") {
         select::cancel(app.clone());
     } else if window.label().starts_with("notice-") {
         quit_if_once(app, 1);
@@ -79,6 +81,7 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
         .manage(Running { once })
         .manage(select::Selecting::default())
         .manage(notify::Notices::default())
+        .manage(tray::FailedHotkeys::default())
         .register_uri_scheme_protocol("frame", |context, request| {
             frame_response(
                 context.app_handle(),
@@ -105,7 +108,11 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
             notify::retry_save,
             notify::save_elsewhere,
             notify::copy_failed,
-            notify::close_window
+            notify::close_window,
+            settings_window::settings_view,
+            settings_window::settings_change,
+            settings_window::settings_pick_folder,
+            settings_window::settings_capture_key
         ])
         .on_window_event(on_window_event)
         .setup(move |app| {
