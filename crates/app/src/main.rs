@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use k_capture_core::settings::{Settings, SettingsError, default_config_path};
+use kcapture_core::settings::{Settings, SettingsError, default_config_path};
 
 fn main() -> ExitCode {
     match run() {

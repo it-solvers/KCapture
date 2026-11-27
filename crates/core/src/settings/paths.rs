@@ -32,7 +32,7 @@ fn config_root() -> Result<PathBuf, SettingsError> {
 
 /// 설정 파일의 기본 경로.
 pub fn default_config_path() -> Result<PathBuf, SettingsError> {
-    Ok(config_root()?.join("k-capture").join("config.toml"))
+    Ok(config_root()?.join("KCapture").join("config.toml"))
 }
 
 /// 기본 저장 폴더(사용자 폴더의 `Pictures/K캡처`).

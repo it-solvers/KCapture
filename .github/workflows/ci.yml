@@ -26,4 +26,4 @@ jobs:
       - run: cargo build --workspace --locked
       - run: cargo test --workspace --locked
       - name: 빈 앱 실행
-        run: cargo run --locked -p k-capture
+        run: cargo run --locked -p KCapture

@@ -1,11 +1,11 @@
 [package]
-name = "k-capture"
+name = "KCapture"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-k-capture-core.workspace = true
+KCapture-core.workspace = true
 
 [lints]
 workspace = true

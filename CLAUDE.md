@@ -1,4 +1,4 @@
-# k-capture (K캡처) — Claude Code 지침
+# KCapture (K캡처) — Claude Code 지침
 
 이 파일은 작업 방식만 안내한다. 기능, 화면, 기술 선택 같은 상세 사양은 아래 기획서가 기준이며, 이 파일에 옮겨 적지 않는다.
 

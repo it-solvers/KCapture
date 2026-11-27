@@ -1,8 +1,11 @@
 [package]
-name = "k-capture-scroll"
+name = "KCapture-scroll"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[lib]
+name = "kcapture_scroll"
 
 [dependencies]
 
