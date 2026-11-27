@@ -20,12 +20,12 @@ button:disabled { cursor: default; opacity: .4; }
 .handle[data-kind="sw"] { left: 0; top: 100%; cursor: nesw-resize; }
 .handle[data-kind="s"] { left: 50%; top: 100%; cursor: ns-resize; }
 .handle[data-kind="se"] { left: 100%; top: 100%; cursor: nwse-resize; }
-#label { position: absolute; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; background: #18181b; border-radius: 6px; font-size: 13px; white-space: nowrap; pointer-events: none; }
-#label span { color: #a1a1aa; }
 
-/* 안내는 뒤 화면이 비치는 반투명으로, 고른 영역 바로 위에 둔다. 위치는 select.js가 정한다. */
+/* 크기 표시와 키 안내는 반투명 상자 한 줄로, 고른 영역 바로 위에 둔다. 위치는 select.js가 정한다. */
 .pill { padding: 10px 20px; background: rgba(24, 24, 27, .68); border: 1px solid rgba(255, 255, 255, .35); border-radius: 20px; font-size: 15px; color: #fff; white-space: nowrap; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-#hint { position: fixed; left: 0; top: 0; pointer-events: none; }
+#info { position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 14px; pointer-events: none; }
+#label { display: flex; align-items: center; gap: 8px; padding-right: 14px; border-right: 1px solid rgba(255, 255, 255, .35); }
+#label span { color: #d4d4d8; font-size: 13px; }
 #hint b { color: #9cc2ff; }
 #message { background: rgba(127, 29, 29, .92); max-width: 90vw; white-space: normal; }
 .bar kbd { margin-left: 6px; padding: 2px 7px; border-radius: 5px; background: #4c8dff; color: #0b1220; font-family: inherit; font-size: 12px; font-weight: 700; }
