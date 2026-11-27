@@ -65,7 +65,10 @@ function render(view) {
   $('dim').hidden = !!rect;
   $('shot').classList.toggle('ready', !!rect);
   if (view.reduced) showMessage('모니터보다 커서 모니터 크기로 줄였습니다');
-  if (!rect) return;
+  if (!rect) {
+    placeHint(null);
+    return;
+  }
 
   const percent = (value, total) => `${(value / total) * 100}%`;
   Object.assign($('rect').style, {
@@ -83,9 +86,26 @@ function render(view) {
 
   const box = $('rect').getBoundingClientRect();
   const label = $('label');
-  const top = box.top >= 40 ? box.top - 36 : box.top + 8;
-  label.style.left = `${Math.max(4, Math.min(box.left, window.innerWidth - label.offsetWidth - 4))}px`;
+  // 위에 자리가 있으면 안내와 크기 표시를 영역 위에, 없으면 영역 안쪽 위에 둔다.
+  const above = box.top >= $('hint').offsetHeight + 48;
+  const top = above ? box.top - 36 : box.top + 8;
+  label.style.left = `${clampLeft(box.left, label.offsetWidth)}px`;
   label.style.top = `${top}px`;
+  placeHint({
+    center: box.left + box.width / 2,
+    top: above ? top - $('hint').offsetHeight - 8 : top + 36,
+  });
+}
+
+const clampLeft = (left, width) => Math.max(4, Math.min(left, window.innerWidth - width - 4));
+
+// 키 안내를 놓는다. 고른 영역이 없으면 화면 가운데에 둔다.
+function placeHint(at) {
+  const hint = $('hint');
+  const center = at ? at.center : window.innerWidth / 2;
+  const top = at ? at.top : (window.innerHeight - hint.offsetHeight) / 2;
+  hint.style.left = `${clampLeft(center - hint.offsetWidth / 2, hint.offsetWidth)}px`;
+  hint.style.top = `${top}px`;
 }
 
 function inputSize() {
@@ -237,6 +257,7 @@ async function start() {
   const mine = info.monitors.find((m) => m.number === info.number);
   image = { w: mine.width, h: mine.height };
   drawPresets(info.presets);
+  placeHint(null);
   $('cards').replaceChildren(...info.monitors.map((m) => {
     const card = document.createElement('button');
     card.type = 'button';
