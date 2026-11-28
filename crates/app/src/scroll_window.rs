@@ -42,7 +42,7 @@ const SCROLL_STEP: i32 = 60;
 const SCROLL_INTERVAL: Duration = Duration::from_millis(30);
 /// 스크롤을 보낸 뒤 이 시간 동안 새 행이 없으면 화면이 멈춘 것으로 본다.
 const SETTLED: Duration = Duration::from_millis(500);
-/// 선택 화면이 사라진 뒤 화면을 받기 시작할 때까지 기다리는 시간.
+/// 선택 화면이 사라질 때까지 기다리는 시간.
 const CLOSE_WAIT: Duration = Duration::from_millis(300);
 /// 클립보드와 알림의 작은 그림을 만드는 최대 크기(바이트).
 const IN_MEMORY_LIMIT: u64 = 300 * 1024 * 1024;
@@ -197,8 +197,9 @@ pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, options: ShotOption
     let app = app.clone();
     // 화면 수집과 창 만들기는 화면 조작 스레드를 막지 않는 곳에서 한다.
     thread::spawn(move || {
+        // 선택 창이 다 닫히기 전에 창을 만들면, 키로 시작했을 때 새 창이 함께 사라진다.
+        thread::sleep(CLOSE_WAIT);
         let result = open_windows(&app, &info, view.region).and_then(|()| {
-            thread::sleep(CLOSE_WAIT);
             register_keys(&app);
             record(&app, &info, rect, &options, view, &receiver)
         });
