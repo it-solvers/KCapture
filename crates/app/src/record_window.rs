@@ -34,7 +34,7 @@ const DRAW_WAIT: Duration = Duration::from_millis(1500);
 /// 녹화 상태를 확인하는 간격.
 const POLL: Duration = Duration::from_millis(200);
 /// 시작 전에 세는 수.
-const COUNTDOWN: u8 = 3;
+const COUNTDOWN: u8 = 5;
 /// 카운트다운을 취소하는 키. 녹화 중에는 쓰지 않는다.
 const CANCEL_KEY: &str = "Escape";
 
@@ -266,7 +266,7 @@ fn publish(app: &AppHandle, progress: Progress) {
     tray::show_recording(app);
 }
 
-/// 3초를 센다. 그동안 취소하면 거짓이다.
+/// [`COUNTDOWN`]초를 센다. 그동안 취소하면 거짓이다.
 fn count_down(app: &AppHandle, mut progress: Progress, messages: &Receiver<Message>) -> bool {
     let registered = app
         .global_shortcut()

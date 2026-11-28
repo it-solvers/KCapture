@@ -237,7 +237,7 @@ pub struct VideoSettings {
     pub show_cursor: bool,
     /// 클릭 효과 표시 여부.
     pub show_clicks: bool,
-    /// 시작 전 3초 카운트다운 여부.
+    /// 시작 전 5초 카운트다운 여부.
     pub countdown: bool,
 }
 
