@@ -129,6 +129,7 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
             settings_window::settings_view,
             settings_window::settings_change,
             settings_window::settings_pick_folder,
+            settings_window::settings_licenses,
             settings_window::settings_capture_key,
             library_window::library_list,
             library_window::library_open,

@@ -3,13 +3,18 @@
 set -eu
 cd "$(dirname "$0")"
 
+# 함께 넣을 FFmpeg가 없으면 공식 소스로 만든다(처음 한 번만).
+[ -x target/ffmpeg/ffmpeg ] || sh build_ffmpeg.sh
+
 cargo build --release -p KCapture
 
 version=$(cargo pkgid -p KCapture | sed 's/.*[#@]//')
 app=target/KCapture.app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/KCapture "$app/Contents/MacOS/KCapture"
+cp target/ffmpeg/ffmpeg "$app/Contents/Resources/ffmpeg"
+cp -R target/ffmpeg/licenses "$app/Contents/Resources/licenses"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -34,10 +39,11 @@ plutil -lint "$app/Contents/Info.plist" >/dev/null
 # 개발용 자체 서명 인증서가 있으면 그것으로 서명한다. 다시 빌드해도 macOS가 같은 앱으로
 # 인식해 권한이 유지된다. 배포용 서명이 아니다. 없으면 임시 서명을 쓴다.
 identity="KCapture Dev"
-if security find-identity -p codesigning | grep -q "\"$identity\""; then
-    codesign --force --sign "$identity" "$app"
-else
+if ! security find-identity -p codesigning | grep -q "\"$identity\""; then
     echo "주의: '$identity' 인증서가 없어 임시 서명합니다. 다시 빌드하면 권한을 다시 허용해야 합니다."
-    codesign --force --sign - "$app"
+    identity=-
 fi
+# 안에 든 실행 파일을 먼저 서명한 다음 앱 묶음을 서명한다.
+codesign --force --sign "$identity" "$app/Contents/Resources/ffmpeg"
+codesign --force --sign "$identity" "$app"
 echo "만들었습니다: $PWD/$app"

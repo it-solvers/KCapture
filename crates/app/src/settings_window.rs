@@ -220,6 +220,18 @@ pub fn settings_capture_key(app: AppHandle, active: bool) -> Result<SettingsView
     view(&app, settings)
 }
 
+/// 앱에 함께 넣은 프로그램의 고지와 라이선스 파일을 폴더에서 보여 준다.
+#[tauri::command(async)]
+pub fn settings_licenses() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let notice = exe
+        .parent()
+        .map(|folder| folder.join("../Resources/licenses/NOTICE.txt"))
+        .filter(|path| path.is_file())
+        .ok_or("함께 넣은 파일이 없습니다. 앱 묶음(KCapture.app)으로 실행했는지 확인하세요")?;
+    kcapture_platform::reveal_file(&notice).map_err(|e| e.to_string())
+}
+
 /// 폴더를 골라 저장 폴더로 정한다. 취소하면 그대로 둔다.
 #[tauri::command(async)]
 pub fn settings_pick_folder(window: WebviewWindow) -> Result<SettingsView, String> {
