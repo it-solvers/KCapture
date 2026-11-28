@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 function show(view) {
   $('pick').replaceChildren(CursorPick.build(view.settings.video, (key, value) => {
     invoke('settings_change', { change: { key, value } }).then(show).catch(console.error);
-  }));
+  }, { hideable: true }));
 }
 
 $('close').addEventListener('click', () => invoke('record_cursor').catch(console.error));

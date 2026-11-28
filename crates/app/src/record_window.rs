@@ -34,7 +34,7 @@ const CURSOR: &str = "record-cursor";
 /// 조작 단추 창의 크기(화면 좌표).
 const BAR_SIZE: (f64, f64) = (240.0, 56.0);
 /// 커서를 고르는 창의 크기.
-const CURSOR_SIZE: (f64, f64) = (340.0, 300.0);
+const CURSOR_SIZE: (f64, f64) = (340.0, 336.0);
 /// 영역과 단추 사이.
 const GAP: f64 = 8.0;
 /// 끄기 전에 영상 저장을 기다리는 최대 시간.
@@ -797,7 +797,7 @@ mod tests {
     #[test]
     fn cursor_panel_opens_above_the_bar_or_below() {
         let screen = (1500.0, 900.0);
-        assert_eq!(cursor_position((660.0, 508.0), screen), (560.0, 200.0));
+        assert_eq!(cursor_position((660.0, 508.0), screen), (560.0, 164.0));
         assert_eq!(cursor_position((0.0, 100.0), screen), (0.0, 164.0));
     }
 

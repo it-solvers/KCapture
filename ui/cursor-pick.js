@@ -51,15 +51,35 @@ const CursorPick = (() => {
     return box;
   }
 
-  // `video`는 영상 설정, `change(key, value)`는 설정 하나를 바꾼다.
-  function build(video, change) {
+  function note(video, hidden) {
+    if (hidden) {
+      return video.show_clicks
+        ? '영상에 커서를 넣지 않습니다. 클릭 효과가 켜져 있어 클릭한 곳에는 원이 보입니다(설정에서 끕니다)'
+        : '영상에 커서를 넣지 않습니다. 내 화면에서는 원래 커서가 보입니다';
+    }
+    return video.cursor_shape === 'system' ? '기본 모양은 상황에 따라 바뀌며 색은 바꾸지 않습니다' : '녹화를 준비하거나 녹화하는 동안 영역 안에서 이 커서가 보입니다';
+  }
+
+  // `video`는 영상 설정, `change(key, value)`는 설정 하나를 바꾼다. `hideable`이면 모양과 함께
+  // "안 보이게"를 고를 수 있다. 설정 화면은 따로 있는 켜기·끄기를 쓴다.
+  function build(video, change, { hideable = false } = {}) {
     const system = video.cursor_shape === 'system';
+    const hidden = hideable && !video.show_cursor;
+    const shapes = hideable ? [...SHAPES, ['hidden', '안 보이게']] : SHAPES;
+    const pickShape = (key, value) => {
+      if (value === 'hidden') {
+        change('show_cursor', false);
+        return;
+      }
+      if (hidden) change('show_cursor', true);
+      change(key, value);
+    };
     return node('div', { className: 'cursor-pick' },
-      group(SHAPES, video.cursor_shape, 'cursor_shape', change),
-      group(COLORS, system ? null : video.cursor_color, 'cursor_color', change, system),
-      group(SIZES, video.cursor_size, 'cursor_size', change),
-      preview(video),
-      node('div', { className: 'pick-note', textContent: system ? '기본 모양은 상황에 따라 바뀌며 색은 바꾸지 않습니다' : '녹화를 준비하거나 녹화하는 동안 영역 안에서 이 커서가 보입니다' }));
+      group(shapes, hidden ? 'hidden' : video.cursor_shape, 'cursor_shape', pickShape),
+      group(COLORS, system || hidden ? null : video.cursor_color, 'cursor_color', change, system || hidden),
+      group(SIZES, hidden ? null : video.cursor_size, 'cursor_size', change, hidden),
+      ...(hidden ? [] : [preview(video)]),
+      node('div', { className: 'pick-note', textContent: note(video, hidden) }));
   }
 
   return { build };
