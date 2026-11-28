@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -216,6 +217,26 @@ fn open_notice(app: &AppHandle, notice: Notice) {
         }
         Err(e) => eprintln!("안내 창을 띄우지 못했습니다: {e}"),
     }
+}
+
+/// 단추를 고르는 질문 창을 띄우고, 답이 오면 받을 곳을 돌려준다. 고른 단추의 번호이며
+/// 물을 수 없었으면 `None`이다. 화면 조작 스레드에서 답을 기다리면 안 된다.
+pub fn ask(
+    app: &AppHandle,
+    title: String,
+    message: String,
+    buttons: &'static [&'static str],
+) -> Receiver<Option<usize>> {
+    let (answer, wait) = channel();
+    let asked = app.run_on_main_thread(move || {
+        // 기다리는 쪽이 없어도 된다.
+        let _ = answer.send(kcapture_platform::ask(&title, &message, buttons));
+    });
+    if let Err(e) = asked {
+        // 보내는 쪽이 사라지므로 받는 쪽은 답이 없다고 안다.
+        eprintln!("질문 창을 띄우지 못했습니다: {e}");
+    }
+    wait
 }
 
 /// 확인 단추만 있는 안내 창을 띄운다.

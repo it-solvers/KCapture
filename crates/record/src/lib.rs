@@ -16,4 +16,4 @@ pub use engine::{Options, Outcome, Overlay, Recorder, Status};
 pub use error::RecordError;
 pub use ffmpeg::{crf, discard, find_ffmpeg, recover, temp_path};
 pub use shapes::shape_sprite;
-pub use sound::Sounds;
+pub use sound::{Lost, SoundKind, SoundReport, Sounds};

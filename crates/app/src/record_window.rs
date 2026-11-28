@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -12,7 +12,9 @@ use kcapture_capture::{ScreenCapturer, system_capturer};
 use kcapture_core::file_name::{CaptureKind, file_stem, numbered_file_name};
 use kcapture_core::settings::{Settings, default_config_path, default_save_dir};
 use kcapture_core::{CaptureTarget, MonitorInfo, Rect};
-use kcapture_record::{Options, Outcome, Overlay, Recorder, crf, find_ffmpeg, temp_path};
+use kcapture_record::{
+    Lost, Options, Outcome, Overlay, Recorder, SoundKind, crf, find_ffmpeg, temp_path,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, Manager, State, WebviewUrl, WebviewWindow,
@@ -522,7 +524,10 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
         pointer: Box::new(pointer),
     });
     // 첫 장면부터 소리가 담기도록 미리 녹음을 시작한다. 시작 전의 소리는 버려진다.
-    let sounds = record_sound::start(app, &settings.video);
+    let Some(sounds) = record_sound::start(app, &settings.video) else {
+        println!("녹화를 취소했습니다");
+        return Ok(());
+    };
     if settings.video.countdown && !count_down(app, progress, messages) {
         println!("녹화를 취소했습니다");
         return Ok(());
@@ -533,6 +538,9 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
     // 녹화하는 동안에는 OS가 끝내기 전에 먼저 묻게 한다. 끝나면 되돌린다.
     let _guard = QuitGuard::new(app);
     let mut discard = false;
+    // 이미 알린 끊김과, 답을 기다리는 질문.
+    let mut told = Lost::default();
+    let mut question: Option<Receiver<Option<usize>>> = None;
     progress.phase = Phase::Recording;
     progress.count = 0;
     publish(app, progress);
@@ -550,6 +558,28 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
                 notify::show_message(app, "녹화를 일시정지했습니다", &message);
             }
             Some(Problem::Pause(_)) | None => {}
+        }
+        // 묻는 동안에도 녹화와 다른 요청의 처리는 이어 간다.
+        if let Some(wait) = &question {
+            match wait.try_recv() {
+                Ok(Some(1)) => break,
+                Ok(_) | Err(TryRecvError::Disconnected) => question = None,
+                Err(TryRecvError::Empty) => {}
+            }
+        } else {
+            let lost = recorder.status().lost;
+            let kind = if lost.system && !told.system {
+                told.system = true;
+                Some(SoundKind::System)
+            } else if lost.microphone && !told.microphone {
+                told.microphone = true;
+                Some(SoundKind::Microphone)
+            } else {
+                None
+            };
+            if let Some(kind) = kind {
+                question = Some(record_sound::ask_lost(app, kind, &spoken(progress.seconds)));
+            }
         }
         match messages.recv_timeout(POLL) {
             Ok(Message::Command(RecordCommand::Stop | RecordCommand::Toggle))
@@ -626,6 +656,7 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
         println!("저장하지 않고 끝냈습니다");
         return Ok(());
     }
+    record_sound::report(app, &outcome, told != Lost::default());
     report(app, &settings, &outcome);
     Ok(())
 }
@@ -685,13 +716,6 @@ fn report(app: &AppHandle, settings: &Settings, outcome: &Outcome) {
         outcome.duration.as_secs()
     );
     library_window::changed(app);
-    if let Some(reason) = &outcome.sound_lost {
-        let message = format!(
-            "{reason}. 끊긴 뒤는 소리 없이 저장했습니다: {}",
-            outcome.path.display()
-        );
-        notify::show_message(app, "녹화 중 소리가 끊겼습니다", &message);
-    }
     if let Some(reason) = &outcome.interrupted {
         let message = format!(
             "{reason}. 그때까지의 영상은 저장했습니다: {}",

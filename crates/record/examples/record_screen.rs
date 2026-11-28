@@ -64,6 +64,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         status.late,
         status.late as f64 * 100.0 / status.frames.max(1) as f64
     );
+    for sound in &outcome.sounds {
+        println!(
+            "{}: 끝 차이 {}ms · 중간에 채움 {}ms · 버림 {}ms{}",
+            sound.kind.name(),
+            sound.short_ms,
+            sound.filled.as_millis(),
+            sound.dropped.as_millis(),
+            sound
+                .lost
+                .as_deref()
+                .map(|r| format!(" · 끊김: {r}"))
+                .unwrap_or_default()
+        );
+    }
     if let Some(reason) = outcome.interrupted {
         println!("중단 이유: {reason}");
     }

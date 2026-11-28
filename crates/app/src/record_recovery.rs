@@ -1,7 +1,6 @@
 //! 비정상 종료로 남은 임시 녹화를 다음 실행 때 되살린다.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::channel;
 
 use kcapture_core::file_name::numbered_file_name;
 use kcapture_core::settings::{Settings, default_config_path, default_save_dir};
@@ -40,19 +39,6 @@ fn recovered_path(folder: &Path, temp: &Path) -> Option<PathBuf> {
     (1..10_000)
         .map(|number| folder.join(numbered_file_name(&stem, number, "mp4")))
         .find(|path| !path.exists())
-}
-
-/// 메인 스레드에서 질문 창을 띄우고 답을 기다린다.
-fn question(app: &AppHandle, message: String) -> Option<usize> {
-    let (answer, wait) = channel();
-    app.run_on_main_thread(move || {
-        let chosen =
-            kcapture_platform::ask("이전 녹화가 정상 종료되지 않았습니다", &message, &BUTTONS);
-        // 기다리는 쪽이 없어도 된다.
-        let _ = answer.send(chosen);
-    })
-    .ok()?;
-    wait.recv().ok().flatten()
 }
 
 fn restore(app: &AppHandle, folder: &Path, temp: &Path) -> Result<(), String> {
@@ -95,7 +81,9 @@ pub fn offer(app: &AppHandle) {
             "{name} ({}MB)의 임시 파일이 남아 있습니다. 복구하면 영상 파일로 저장합니다.",
             (size / (1024 * 1024)).max(1)
         );
-        match question(app, message) {
+        let title = "이전 녹화가 정상 종료되지 않았습니다".to_owned();
+        let answer = notify::ask(app, title, message, &BUTTONS);
+        match answer.recv().ok().flatten() {
             Some(0) => {
                 if let Err(e) = restore(app, &folder, &temp) {
                     let message = format!("{e}. 임시 파일은 남겨 두었습니다: {}", temp.display());

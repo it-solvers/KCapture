@@ -23,6 +23,49 @@ pub struct Sounds {
     pub microphone: Option<Box<dyn AudioSource>>,
 }
 
+/// 소리의 종류.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SoundKind {
+    /// 컴퓨터에서 나는 소리.
+    System,
+    /// 마이크.
+    Microphone,
+}
+
+impl SoundKind {
+    /// 사용자에게 알릴 때의 이름.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::System => "컴퓨터 소리",
+            Self::Microphone => "마이크",
+        }
+    }
+}
+
+/// 녹화 중에 끊긴 소리.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Lost {
+    /// 컴퓨터 소리가 끊겼는지 여부.
+    pub system: bool,
+    /// 마이크가 끊겼는지 여부.
+    pub microphone: bool,
+}
+
+/// 녹화를 마친 소리 하나의 시간 기록. 영상 길이와 얼마나 맞았는지 알려 준다.
+#[derive(Debug, Clone)]
+pub struct SoundReport {
+    /// 소리의 종류.
+    pub kind: SoundKind,
+    /// 녹음이 끊겼으면 그 이유.
+    pub lost: Option<String>,
+    /// 끝에서 소리가 영상보다 모자란 시간(밀리초). 음수면 넘친 시간이다.
+    pub short_ms: i64,
+    /// 녹음 중간에 비어서 무음으로 채운 시간.
+    pub filled: Duration,
+    /// 녹음 중간에 겹쳐서 버린 시간.
+    pub dropped: Duration,
+}
+
 /// 녹화 중에 컴퓨터 소리와 마이크를 쓰는 임시 파일. 영상 임시 파일 옆에 둔다.
 ///
 /// 머리말 없는 16비트 스테레오 표본이라 도중에 끊겨도 그때까지 읽을 수 있다.
@@ -34,12 +77,12 @@ pub(crate) fn audio_paths(temp: &Path) -> [PathBuf; 2] {
 pub(crate) fn tracks(sounds: Sounds, temp: &Path) -> io::Result<Vec<Track>> {
     let [system, microphone] = audio_paths(temp);
     let mut made = Vec::new();
-    for (source, path, name) in [
-        (sounds.system, system, "컴퓨터 소리"),
-        (sounds.microphone, microphone, "마이크"),
+    for (source, path, kind) in [
+        (sounds.system, system, SoundKind::System),
+        (sounds.microphone, microphone, SoundKind::Microphone),
     ] {
         match source {
-            Some(source) => made.push(Track::create(source, &path, name)?),
+            Some(source) => made.push(Track::create(source, &path, kind)?),
             None => match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
                 _ => {}
@@ -55,21 +98,27 @@ fn frames(length: Duration) -> u64 {
 
 /// 녹음 중인 소리 하나.
 pub(crate) struct Track {
-    /// 사용자에게 알릴 때의 이름.
-    name: &'static str,
+    kind: SoundKind,
     source: Option<Box<dyn AudioSource>>,
     file: BufWriter<File>,
     /// 파일에 쓴 표본 묶음 수.
     written: u64,
     /// 녹음이 끊겼으면 그 이유.
     lost: Option<String>,
+    /// 녹음 중간에 무음으로 채운 표본 묶음 수와 버린 수.
+    filled: u64,
+    dropped: u64,
+}
+
+fn length(frames: u64) -> Duration {
+    Duration::from_secs_f64(frames as f64 / f64::from(RATE))
 }
 
 impl Track {
     pub(crate) fn create(
         source: Box<dyn AudioSource>,
         path: &Path,
-        name: &'static str,
+        kind: SoundKind,
     ) -> io::Result<Self> {
         let file = OpenOptions::new()
             .write(true)
@@ -77,12 +126,23 @@ impl Track {
             .truncate(true)
             .open(path)?;
         Ok(Self {
-            name,
+            kind,
             source: Some(source),
             file: BufWriter::new(file),
             written: 0,
             lost: None,
+            filled: 0,
+            dropped: 0,
         })
+    }
+
+    /// 녹음이 끊겼으면 `lost`에 표시한다.
+    pub(crate) fn mark(&self, lost: &mut Lost) {
+        let flag = match self.kind {
+            SoundKind::System => &mut lost.system,
+            SoundKind::Microphone => &mut lost.microphone,
+        };
+        *flag |= self.lost.is_some();
     }
 
     /// 지금까지 녹음된 조각을 파일에 쓴다. 일시정지 중에 녹음된 것은 버린다.
@@ -95,7 +155,7 @@ impl Track {
         match source.drain() {
             Ok(chunks) => chunks.iter().try_for_each(|chunk| self.place(chunk, pacer)),
             Err(e) => {
-                self.lost = Some(format!("{}: {e}", self.name));
+                self.lost = Some(e.to_string());
                 self.source = None;
                 Ok(())
             }
@@ -116,10 +176,15 @@ impl Track {
         }
         let at = frames(before + chunk.start.saturating_duration_since(since));
         if at > self.written + TOLERANCE {
+            // 첫 조각 앞의 빈 시간은 녹음을 시작하는 데 걸린 것이라 세지 않는다.
+            if self.written > 0 {
+                self.filled += at - self.written;
+            }
             self.silence(at - self.written)?;
         } else if at + TOLERANCE < self.written {
             // 이미 채운 시간과 겹치는 부분은 버린다.
             let overlap = usize::try_from(self.written - at).unwrap_or(usize::MAX);
+            self.dropped += overlap.min(length - skip) as u64;
             skip = skip.saturating_add(overlap).min(length);
         }
         for sample in &chunk.samples[skip * channels..length * channels] {
@@ -138,9 +203,12 @@ impl Track {
         Ok(())
     }
 
-    /// 영상 길이에 맞춰 모자란 끝은 무음으로 채우고 넘친 끝은 자른다. 끊긴 이유를 돌려준다.
-    pub(crate) fn finish(mut self, length: Duration) -> io::Result<Option<String>> {
-        let target = frames(length);
+    /// 영상 길이에 맞춰 모자란 끝은 무음으로 채우고 넘친 끝은 자른 뒤 시간 기록을 돌려준다.
+    pub(crate) fn finish(mut self, video: Duration) -> io::Result<SoundReport> {
+        let target = frames(video);
+        let millis = |count: u64| i64::try_from(length(count).as_millis()).unwrap_or(i64::MAX);
+        let short_ms = millis(target.saturating_sub(self.written))
+            - millis(self.written.saturating_sub(target));
         if target > self.written {
             self.silence(target - self.written)?;
         }
@@ -149,7 +217,13 @@ impl Track {
             .into_inner()
             .map_err(io::IntoInnerError::into_error)?;
         file.set_len(target * FRAME_BYTES)?;
-        Ok(self.lost)
+        Ok(SoundReport {
+            kind: self.kind,
+            lost: self.lost,
+            short_ms,
+            filled: length(self.filled),
+            dropped: length(self.dropped),
+        })
     }
 }
 
@@ -193,7 +267,7 @@ mod tests {
             chunk(1500, 3),
             chunk(3000, 4),
         ]);
-        let Ok(mut track) = Track::create(Box::new(source), &path, "시험") else {
+        let Ok(mut track) = Track::create(Box::new(source), &path, SoundKind::System) else {
             panic!("임시 파일을 만들지 못했습니다");
         };
         let mut pacer = Pacer::new(10, start);
@@ -204,8 +278,22 @@ mod tests {
         pacer.resume(at(3000));
         assert!(track.collect(&pacer).is_ok());
         assert!(track.collect(&pacer).is_ok());
-        let lost = track.finish(Duration::from_millis(1200));
-        assert!(lost.is_ok_and(|reason| reason.is_some_and(|r| r.contains("끊김"))));
+        let mut marked = Lost::default();
+        track.mark(&mut marked);
+        assert_eq!(
+            marked,
+            Lost {
+                system: true,
+                microphone: false
+            }
+        );
+        let Ok(report) = track.finish(Duration::from_millis(1200)) else {
+            panic!("임시 파일을 마치지 못했습니다");
+        };
+        assert!(report.lost.is_some_and(|r| r.contains("끊김")));
+        // 중간의 빈 시간은 0.05~0.5초와 0.6~1.0초다. 1.1초까지 썼고 영상은 1.2초다.
+        assert_eq!(report.filled, Duration::from_millis(850));
+        assert_eq!(report.short_ms, 100);
 
         let data = std::fs::read(&path).unwrap_or_default();
         assert_eq!(data.len(), 57_600 * 4);

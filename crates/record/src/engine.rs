@@ -15,7 +15,7 @@ use crate::RecordError;
 use crate::decor::{Decorator, PointerSource, RippleSize};
 use crate::ffmpeg::{Encoder, remux};
 use crate::pacer::Pacer;
-use crate::sound::{Sounds, Track, tracks};
+use crate::sound::{Lost, SoundReport, Sounds, Track, tracks};
 
 /// 첫 화면을 기다리는 시간.
 const FIRST_FRAME_WAIT: Duration = Duration::from_secs(5);
@@ -60,6 +60,8 @@ pub struct Status {
     pub late: u64,
     /// 끝낸 뒤 저장하는 중이면 진행한 정도(%).
     pub finishing: Option<u8>,
+    /// 녹화 중에 끊긴 소리.
+    pub lost: Lost,
 }
 
 /// 녹화 결과.
@@ -73,8 +75,10 @@ pub struct Outcome {
     pub status: Status,
     /// 사용자가 끝낸 것이 아니라 문제가 생겨 멈췄으면 그 이유. 그때까지의 영상은 저장했다.
     pub interrupted: Option<String>,
-    /// 소리를 녹음하던 중에 끊겼으면 그 이유. 영상은 끝까지 녹화했다.
-    pub sound_lost: Option<String>,
+    /// 녹음한 소리마다의 시간 기록. 끊긴 소리가 있어도 영상은 끝까지 녹화했다.
+    pub sounds: Vec<SoundReport>,
+    /// 소리의 끝을 정리하지 못했으면 그 이유.
+    pub sound_problem: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -302,6 +306,8 @@ fn encode(
         if let Err(e) = tracks.iter_mut().try_for_each(|t| t.collect(&pacer)) {
             break Some(format!("소리를 저장하지 못했습니다: {e}"));
         }
+        tracks.iter().for_each(|t| t.mark(&mut count.lost));
+        lock(status).lost = count.lost;
         if error.is_some() || stopping {
             break error.or(interrupted);
         }
@@ -352,14 +358,14 @@ fn finish(
     let duration = Duration::from_secs_f64(last.frames as f64 / f64::from(options.fps.max(1)));
     lock(status).finishing = Some(0);
     // 소리의 끝을 정리하지 못해도 영상은 저장한다.
-    let lost: Vec<String> = tracks
-        .into_iter()
-        .filter_map(|t| {
-            t.finish(duration)
-                .unwrap_or_else(|e| Some(format!("소리를 저장하지 못했습니다: {e}")))
-        })
-        .collect();
-    let sound_lost = (!lost.is_empty()).then(|| lost.join(" / "));
+    let mut sounds = Vec::new();
+    let mut sound_problem = None;
+    for track in tracks {
+        match track.finish(duration) {
+            Ok(report) => sounds.push(report),
+            Err(e) => sound_problem = Some(format!("소리를 저장하지 못했습니다: {e}")),
+        }
+    }
     let shared = Arc::clone(status);
     let report = Box::new(move |at: Duration| {
         let done = at.as_secs_f64() / duration.as_secs_f64().max(0.001);
@@ -382,6 +388,7 @@ fn finish(
         duration,
         status: last,
         interrupted,
-        sound_lost,
+        sounds,
+        sound_problem,
     })
 }

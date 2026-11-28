@@ -273,7 +273,12 @@ fn sound_is_as_long_as_the_video_without_paused_time() {
     thread::sleep(Duration::from_millis(800));
     let outcome = recorder.stop().unwrap();
 
-    assert!(outcome.sound_lost.is_none());
+    assert!(outcome.sounds.iter().all(|s| s.lost.is_none()));
+    assert!(
+        outcome.sounds.iter().all(|s| s.short_ms.abs() < 200),
+        "{:?}",
+        outcome.sounds
+    );
     let video = outcome.duration.as_secs_f64();
     let sound = sound_seconds(&ffmpeg, &outcome.path).unwrap();
     assert!((sound - video).abs() < 0.1, "{sound} {video}");
