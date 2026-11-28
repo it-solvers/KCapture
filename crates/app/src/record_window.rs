@@ -477,34 +477,49 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
         record_live::start(app, BORDER, *info, rect, at, Arc::clone(&holding))
     };
     let mut live = Some(show_cursor(rect, view.region));
-    let on_screen = *info;
-    let adjuster = record_adjust::start(
-        app,
-        BORDER,
-        info.origin,
-        Arc::clone(&holding),
-        waiting_region,
-        move |app, point| covered(app, &on_screen, point),
-    );
-    let started = wait_for_start(messages, || {
-        if let Ok((rect, view)) = selected(app) {
-            // 앞의 표시가 원래 커서를 되돌린 다음 새 영역으로 다시 시작한다.
-            drop(live.take());
-            live = Some(show_cursor(rect, view.region));
+    // 소리를 가져오지 못해 설정을 열면 영역을 남긴 채 시작 대기로 돌아온다.
+    let (rect, settings, sounds) = loop {
+        let on_screen = *info;
+        let adjuster = record_adjust::start(
+            app,
+            BORDER,
+            info.origin,
+            Arc::clone(&holding),
+            waiting_region,
+            move |app, point| covered(app, &on_screen, point),
+        );
+        let started = wait_for_start(messages, || {
+            if let Ok((rect, view)) = selected(app) {
+                // 앞의 표시가 원래 커서를 되돌린 다음 새 영역으로 다시 시작한다.
+                drop(live.take());
+                live = Some(show_cursor(rect, view.region));
+            }
+        });
+        drop(adjuster);
+        if !started {
+            println!("녹화를 취소했습니다");
+            return Ok(());
         }
-    });
-    drop(adjuster);
-    if !started {
-        println!("녹화를 취소했습니다");
-        return Ok(());
-    }
-    if let Some(window) = app.get_webview_window(CURSOR) {
-        // 이미 닫히는 중이면 실패해도 된다.
-        let _ = window.destroy();
-    }
-    let (rect, _) = selected(app)?;
-    // 기다리는 동안 바꾼 커서 설정까지 읽는다.
-    let settings = Settings::load(&default_config_path()?)?;
+        if let Some(window) = app.get_webview_window(CURSOR) {
+            // 이미 닫히는 중이면 실패해도 된다.
+            let _ = window.destroy();
+        }
+        let (rect, _) = selected(app)?;
+        // 기다리는 동안 바꾼 커서와 소리 설정까지 읽는다.
+        let settings = Settings::load(&default_config_path()?)?;
+        // 첫 장면부터 소리가 담기도록 미리 녹음을 시작한다. 시작 전의 소리는 버려진다.
+        match record_sound::start(app, &settings.video) {
+            record_sound::Start::Ready(sounds) => break (rect, settings, sounds),
+            record_sound::Start::Back => {
+                // 묻는 동안 눌린 시작 요청으로 바로 다시 시작하지 않는다.
+                while messages.try_recv().is_ok() {}
+            }
+            record_sound::Start::Cancel => {
+                println!("녹화를 취소했습니다");
+                return Ok(());
+            }
+        }
+    };
     let options = options(&settings, ffmpeg)?;
     let target = CaptureTarget::Region {
         monitor: info.id,
@@ -523,11 +538,6 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
         ripple: pointer.ripple_size(),
         pointer: Box::new(pointer),
     });
-    // 첫 장면부터 소리가 담기도록 미리 녹음을 시작한다. 시작 전의 소리는 버려진다.
-    let Some(sounds) = record_sound::start(app, &settings.video) else {
-        println!("녹화를 취소했습니다");
-        return Ok(());
-    };
     if settings.video.countdown && !count_down(app, progress, messages) {
         println!("녹화를 취소했습니다");
         return Ok(());

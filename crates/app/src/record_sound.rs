@@ -26,9 +26,19 @@ struct Missing {
     permission: bool,
 }
 
+/// 소리를 준비한 뒤 이어서 할 일.
+pub enum Start {
+    /// 이 소리로 녹화를 시작한다.
+    Ready(Sounds),
+    /// 설정을 열었으므로 영역을 남긴 채 시작 대기로 돌아간다.
+    Back,
+    /// 녹화를 그만둔다.
+    Cancel,
+}
+
 /// 설정에서 켠 소리의 녹음을 시작한다. 가져오지 못한 소리가 있으면 어떻게 할지 묻는다.
-/// 녹화를 그만두기로 하면 `None`이다. 녹화 작업 스레드에서 부른다.
-pub fn start(app: &AppHandle, video: &VideoSettings) -> Option<Sounds> {
+/// 녹화 작업 스레드에서 부른다.
+pub fn start(app: &AppHandle, video: &VideoSettings) -> Start {
     let mut missing = Vec::new();
     let mut sounds = Sounds::default();
     if video.system_audio {
@@ -60,7 +70,7 @@ pub fn start(app: &AppHandle, video: &VideoSettings) -> Option<Sounds> {
         }
     }
     let Some(first) = missing.first() else {
-        return Some(sounds);
+        return Start::Ready(sounds);
     };
     let names: Vec<&str> = missing.iter().map(|m| m.kind.name()).collect();
     let title = format!("{}를 녹음할 수 없습니다", names.join("와 "));
@@ -89,11 +99,11 @@ pub fn start(app: &AppHandle, video: &VideoSettings) -> Option<Sounds> {
     {
         Some(1) => {
             open_settings(app, permission);
-            None
+            Start::Back
         }
-        Some(2) => None,
+        Some(2) => Start::Cancel,
         // 물을 수 없으면 영상 녹화를 포기하지 않는다.
-        _ => Some(sounds),
+        _ => Start::Ready(sounds),
     }
 }
 
