@@ -34,7 +34,7 @@ function render(next) {
   $('next').disabled = next.busy;
   $('next').classList.toggle('busy', next.busy);
   $('next').classList.toggle('locked', !next.can_scroll);
-  $('next').title = next.can_scroll ? '다음 쪽 (Space)' : '손쉬운 사용 권한 허용';
+  $('next').title = next.can_scroll ? '다음 쪽 (Space·Enter)' : '손쉬운 사용 권한 허용';
   // 지금 눌러야 할 버튼이 눈에 띄게 움직인다.
   const waiting = !started && !next.saving;
   $('next').classList.toggle('attention', waiting);
@@ -56,7 +56,7 @@ $('cancel').addEventListener('click', () => send('cancel'));
 document.addEventListener('keydown', (event) => {
   if (event.repeat || !['Escape', 'Enter', ' '].includes(event.key)) return;
   event.preventDefault();
-  send({ Escape: 'cancel', Enter: 'enter', ' ': 'next' }[event.key]);
+  send(event.key === 'Escape' ? 'cancel' : 'next');
 });
 
 appWindow.listen('scroll-progress', (event) => render(event.payload));

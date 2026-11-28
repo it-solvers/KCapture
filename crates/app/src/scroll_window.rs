@@ -47,11 +47,11 @@ const CLOSE_WAIT: Duration = Duration::from_millis(300);
 /// 클립보드와 알림의 작은 그림을 만드는 최대 크기(바이트).
 const IN_MEMORY_LIMIT: u64 = 300 * 1024 * 1024;
 
-/// 캡처하는 동안 어느 창에 있어도 받는 키. 다른 프로그램을 눌러도 시작하고 끝낼 수 있게 한다.
+/// 캡처하는 동안 어느 창에 있어도 받는 키. 완료는 실수로 끝나지 않도록 키로 하지 않는다.
 const KEYS: [(&str, ScrollCommand); 4] = [
     ("Space", ScrollCommand::Next),
-    ("Enter", ScrollCommand::Enter),
-    ("NumpadEnter", ScrollCommand::Enter),
+    ("Enter", ScrollCommand::Next),
+    ("NumpadEnter", ScrollCommand::Next),
     ("Escape", ScrollCommand::Cancel),
 ];
 
@@ -61,8 +61,6 @@ const KEYS: [(&str, ScrollCommand); 4] = [
 pub enum ScrollCommand {
     /// 한 쪽 내려가기. 권한이 없으면 권한 설정을 연다.
     Next,
-    /// Enter 키. 시작하기 전에는 [`ScrollCommand::Next`], 그 뒤에는 [`ScrollCommand::Finish`]다.
-    Enter,
     /// 지금까지의 결과를 저장하고 끝내기.
     Finish,
     /// 최대 높이를 넘어 계속하고, 저장할 때 나누기.
@@ -324,13 +322,8 @@ struct Step {
     last_growth: Instant,
 }
 
-/// 키와 단추의 요청을 지금 상태에서 할 일로 바꾼다.
-fn resolve(command: ScrollCommand, started: bool, can_scroll: bool) -> ScrollCommand {
-    let command = match command {
-        ScrollCommand::Enter if started => ScrollCommand::Finish,
-        ScrollCommand::Enter => ScrollCommand::Next,
-        other => other,
-    };
+/// 권한이 없을 때의 "다음 쪽"은 권한 설정 열기로 바꾼다.
+fn resolve(command: ScrollCommand, can_scroll: bool) -> ScrollCommand {
     match command {
         ScrollCommand::Next if !can_scroll => ScrollCommand::Permission,
         other => other,
@@ -394,8 +387,6 @@ fn record(
     // 이번 "다음 쪽"에서 겹침을 못 찾은 횟수.
     let mut lost = 0;
     let mut checked = Instant::now();
-    // "다음 쪽"을 한 번이라도 시작했는지 여부.
-    let mut started_scrolling = false;
     let control = |status: &Status| {
         if status.height > progress.height
             && let Some(step) = &mut step
@@ -437,10 +428,9 @@ fn record(
         let command = commands
             .try_recv()
             .ok()
-            .map(|c| resolve(c, started_scrolling, progress.can_scroll));
+            .map(|c| resolve(c, progress.can_scroll));
         match command {
             Some(ScrollCommand::Next) if step.is_none() && progress.notice != Notice::Full => {
-                started_scrolling = true;
                 progress.notice = Notice::None;
                 lost = 0;
                 let sent = Arc::new(AtomicBool::new(false));
@@ -598,12 +588,15 @@ mod tests {
     }
 
     #[test]
-    fn enter_starts_then_finishes() {
-        use ScrollCommand::{Enter, Finish, Next, Permission};
-        assert_eq!(resolve(Enter, false, true), Next);
-        assert_eq!(resolve(Enter, true, true), Finish);
-        assert_eq!(resolve(Next, true, true), Next);
-        assert_eq!(resolve(Enter, false, false), Permission);
+    fn keys_only_scroll_or_cancel() {
+        assert!(
+            KEYS.iter()
+                .all(|(_, c)| matches!(c, ScrollCommand::Next | ScrollCommand::Cancel))
+        );
+        assert_eq!(
+            resolve(ScrollCommand::Next, false),
+            ScrollCommand::Permission
+        );
     }
 
     #[test]
