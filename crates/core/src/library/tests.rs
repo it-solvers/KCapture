@@ -30,7 +30,7 @@ fn kinds_follow_extension_and_prefix() {
     assert_eq!(kind_of("캡처_1.png"), Some(CaptureKind::Screenshot));
     assert_eq!(kind_of("아무거나.JPG"), Some(CaptureKind::Screenshot));
     assert_eq!(kind_of("스크롤_1.png"), Some(CaptureKind::Scroll));
-    assert_eq!(kind_of("강의녹화_1.mp4"), Some(CaptureKind::Recording));
+    assert_eq!(kind_of("녹화_1.mp4"), Some(CaptureKind::Recording));
     assert_eq!(kind_of(".숨김.png"), None);
     assert_eq!(kind_of("메모.txt"), None);
     assert_eq!(kind_of("이름없음"), None);

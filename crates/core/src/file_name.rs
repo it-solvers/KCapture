@@ -17,7 +17,7 @@ impl CaptureKind {
         match self {
             Self::Screenshot => "캡처",
             Self::Scroll => "스크롤",
-            Self::Recording => "강의녹화",
+            Self::Recording => "녹화",
         }
     }
 }
@@ -98,7 +98,7 @@ mod tests {
             file_stem("../a:b?{종류}. ", CaptureKind::Scroll, TIME),
             "-a-b-스크롤"
         );
-        assert_eq!(file_stem(" .. ", CaptureKind::Recording, TIME), "강의녹화");
+        assert_eq!(file_stem(" .. ", CaptureKind::Recording, TIME), "녹화");
     }
 
     #[test]
