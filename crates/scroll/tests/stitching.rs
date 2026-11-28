@@ -91,11 +91,11 @@ fn offsets(end: usize, steps: &[usize]) -> Vec<usize> {
 fn stitch(frames: impl IntoIterator<Item = Frame>, options: Options) -> Stitched<Vec<u8>> {
     let mut frames = frames.into_iter();
     let mut stitcher = Stitcher::new(frames.next().unwrap(), options, Vec::new()).unwrap();
-    for next in frames {
+    for (n, next) in frames.enumerate() {
         let outcome = stitcher.push(next).unwrap();
         assert!(
             matches!(outcome, Outcome::Appended { .. } | Outcome::Unchanged),
-            "{outcome:?}"
+            "{n}번째 화면: {outcome:?}"
         );
     }
     let expected = stitcher.height();
@@ -173,8 +173,111 @@ fn blinking_cursor_does_not_break_overlap() {
         frame(page.width, data)
     });
     let result = stitch(frames, options());
-    // 깜빡인 자리는 이미 붙인 위쪽 행이므로 결과에는 남지 않는다.
-    assert_same(&result, &page.data);
+    // 이동량은 정확해야 한다. 깜빡이는 막대가 있는 행만 다를 수 있다.
+    assert_eq!(result.height as usize, page.height());
+    let different = different_rows(&result, &page.data);
+    // 막대(12행)는 화면의 두 번에 한 번만 있다.
+    let limit = 12 * list.len().div_ceil(2);
+    assert!(different <= limit, "{different}행이 다르다(한도 {limit})");
+}
+
+fn different_rows(result: &Stitched<Vec<u8>>, expected: &[u8]) -> usize {
+    let row = result.width as usize * 4;
+    result
+        .output
+        .chunks(row)
+        .zip(expected.chunks(row))
+        .filter(|(a, b)| a != b)
+        .count()
+}
+
+/// 화면의 일부 사각형을 칠한다.
+fn paint(
+    view: &Frame,
+    x: std::ops::Range<usize>,
+    y: std::ops::Range<usize>,
+    color: impl Fn(usize, usize) -> u8,
+) -> Frame {
+    let width = view.width() as usize;
+    let mut data = view.data().to_vec();
+    for row in y {
+        for column in x.clone() {
+            let i = (row * width + column) * 4;
+            let v = color(column, row);
+            data[i..i + 3].copy_from_slice(&[v, v / 2, 255 - v]);
+        }
+    }
+    frame(width, data)
+}
+
+#[test]
+fn pictures_that_appear_late_are_filled_in() {
+    let page = Page::load();
+    let view = |o| page.view(o, &[], &[]);
+    // 새로 보이는 아래쪽 절반이 아직 비어 있는 화면. 제자리에서 채워진 뒤 다시 스크롤한다.
+    let blank = |o| paint(&view(o), 0..page.width, 150..VIEW, |_, _| 30);
+    let mut frames = vec![view(0)];
+    for offset in [120, 240, 360, 480, 600] {
+        frames.push(blank(offset));
+        frames.push(view(offset));
+    }
+    let result = stitch(frames, options());
+    assert_same(&result, page.rows(0, 600 + VIEW));
+}
+
+#[test]
+fn late_pictures_while_scrolling_do_not_stop_stitching() {
+    let page = Page::load();
+    let view = |o| page.view(o, &[], &[]);
+    // 멈추지 않고 내리는 동안 화면마다 아래쪽 40%가 비어 있다.
+    let mut frames = vec![view(0)];
+    frames.extend((1..=12).map(|n| paint(&view(n * 60), 0..page.width, 180..VIEW, |_, _| 30)));
+    frames.push(view(12 * 60));
+    let result = stitch(frames, options());
+    assert_same(&result, page.rows(0, 720 + VIEW));
+}
+
+#[test]
+fn playing_video_and_fixed_side_menu_are_tolerated() {
+    let page = Page::load();
+    let offsets = offsets(page.height() - VIEW, &[130, 90]);
+    let frames = offsets.iter().enumerate().map(|(n, &o)| {
+        // 왼쪽 40픽셀은 움직이지 않는 옆 메뉴, 오른쪽 아래는 화면마다 바뀌는 영상.
+        let menu = paint(&page.view(o, &[], &[]), 0..40, 0..VIEW, |x, y| {
+            (x * 5 + y * 3) as u8
+        });
+        paint(&menu, 150..230, 90..170, move |x, y| {
+            (x * 7 + y * 11 + n * 53) as u8
+        })
+    });
+    let result = stitch(frames, options());
+    assert_eq!(result.height as usize, page.height());
+    // 메뉴와 영상 바깥의 열은 기준 이미지와 같아야 한다.
+    let row = page.width * 4;
+    let same_columns = result
+        .output
+        .chunks(row)
+        .zip(page.data.chunks(row))
+        .all(|(a, b)| a[40 * 4..150 * 4] == b[40 * 4..150 * 4]);
+    assert!(same_columns);
+}
+
+#[test]
+fn slightly_different_rendering_still_matches() {
+    let page = Page::load();
+    let list = offsets(page.height() - VIEW, &[140]);
+    // 화면마다 모든 색이 1씩 다르다.
+    let frames = list.iter().enumerate().map(|(n, &o)| {
+        let view = page.view(o, &[], &[]);
+        let data = view
+            .data()
+            .iter()
+            .enumerate()
+            .map(|(i, &v)| if i % 4 == 3 { v } else { v ^ (n % 2) as u8 })
+            .collect();
+        frame(page.width, data)
+    });
+    assert_eq!(stitch(frames, options()).height as usize, page.height());
 }
 
 #[test]

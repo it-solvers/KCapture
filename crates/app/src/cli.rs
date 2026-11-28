@@ -20,7 +20,7 @@ pub const USAGE: &str = "사용법:
   KCapture scroll [옵션]             직접 스크롤하며 긴 이미지로 저장
     --rect x,y,가로,세로             영역(물리 픽셀). 없으면 화면에서 고름
     --monitor 번호                   --rect와 함께 쓸 모니터(기본: 1)
-    --idle 초                        이어 붙일 것이 이 시간 동안 없으면 끝냄(기본: 4)
+    --idle 초                        이어 붙일 것이 이 시간 동안 없으면 끝냄(기본: 6)
     --format, --out은 shot과 같음";
 
 /// 실행할 명령.
@@ -114,7 +114,7 @@ fn parse_shot(mut args: impl Iterator<Item = OsString>) -> anyhow::Result<ShotOp
 
 fn parse_scroll(mut args: impl Iterator<Item = OsString>) -> anyhow::Result<ScrollOptions> {
     let mut rect = None;
-    let mut idle = 4;
+    let mut idle = 6;
     let mut rest = Vec::new();
     while let Some(arg) = args.next() {
         match arg.to_str() {

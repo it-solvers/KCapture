@@ -2,7 +2,7 @@ use std::io::{self, Write};
 
 use kcapture_core::{Frame, PixelFormat};
 
-use crate::overlap::{Body, find_shift};
+use crate::overlap::{Body, changed_in_place, find_shift};
 
 /// 자동 감지한 고정 영역이 차지할 수 있는 최대 비율의 역수(높이의 1/3).
 const MAX_FIXED_DIVISOR: usize = 3;
@@ -75,17 +75,20 @@ struct Fixed {
 }
 
 /// 화면을 차례로 받아 이어 붙인다. 결과 행은 `W`에 바로 써서 메모리를 적게 쓴다.
+///
+/// 행은 화면 위로 사라질 때 그 시점의 가장 새 화면에서 쓴다. 늦게 나타나는 그림이
+/// 빈 채로 남지 않게 하기 위해서다.
 #[derive(Debug)]
 pub struct Stitcher<W: Write> {
     output: W,
     options: Options,
-    /// 마지막으로 이어 붙인 화면.
+    /// 가장 최근에 위치를 확인한 화면. 본문은 아직 쓰지 않았다.
     last: Frame,
     /// 처음 움직임이 있을 때 정한다.
     fixed: Option<Fixed>,
     /// `output`에 쓴 행 수.
     written: usize,
-    /// 최대 높이 때문에 `last` 다음 화면에서 일부만 이미 쓴 행 수.
+    /// 최대 높이 때문에 `last`의 본문에서 일부만 이미 쓴 행 수.
     partial: usize,
     last_shift: Option<usize>,
     failures: u32,
@@ -114,9 +117,10 @@ impl<W: Write> Stitcher<W> {
 
     /// 지금 끝낼 때의 결과 높이.
     pub fn height(&self) -> u32 {
+        let height = self.last.height() as usize;
         let rows = match self.fixed {
-            Some(fixed) => self.written + fixed.bottom,
-            None => self.last.height() as usize,
+            Some(fixed) => self.written + (height - fixed.top - self.partial),
+            None => height,
         };
         u32::try_from(rows)
             .unwrap_or(u32::MAX)
@@ -154,42 +158,54 @@ impl<W: Write> Stitcher<W> {
                 self.failures = 0;
                 return Ok(Outcome::ScrolledBack);
             }
+            if changed_in_place(&before, &after) {
+                // 그림이 늦게 나타난 경우 등. 가장 새 화면을 기준으로 삼는다.
+                self.last = frame;
+                self.failures = 0;
+                return Ok(Outcome::Unchanged);
+            }
             self.failures = self.failures.saturating_add(1);
             return Ok(Outcome::NoOverlap {
                 failures: self.failures,
             });
         };
 
-        // 첫 움직임이면 첫 화면의 위쪽 고정 영역과 본문을 먼저 쓴다.
+        let previous = self.height();
         let limit = self.options.max_height as usize;
         let room = limit.saturating_sub(fixed.bottom);
+        // 첫 움직임이면 위쪽 고정 영역을 먼저 쓴다.
         if self.fixed.is_none() {
-            let rows = body.end.min(room);
+            let rows = fixed.top.min(room);
             self.output.write_all(&self.last.data()[..rows * row])?;
             self.written = rows;
             self.fixed = Some(fixed);
         }
-        // 앞서 일부를 붙인 행은 다시 붙이지 않는다.
-        let new = shift.saturating_sub(self.partial);
-        if new == 0 {
+        // 화면 위로 사라지는 행을 쓴다. 앞서 일부를 쓴 행은 다시 쓰지 않는다.
+        let leaving = shift.saturating_sub(self.partial);
+        if leaving == 0 {
             return Ok(Outcome::ScrolledBack);
         }
-        let rows = new.min(room.saturating_sub(self.written));
-        let start = body.end - new;
+        let rows = leaving.min(room.saturating_sub(self.written));
+        let start = body.start + self.partial;
         self.output
-            .write_all(&frame.data()[start * row..(start + rows) * row])?;
+            .write_all(&self.last.data()[start * row..(start + rows) * row])?;
         self.written += rows;
-        let appended = u32::try_from(rows).unwrap_or(u32::MAX);
-        if rows < new {
-            // 잘린 화면은 기준으로 삼지 않는다. 높이를 늘리면 남은 행부터 이어진다.
+        if rows < leaving {
+            // 높이를 늘리면 남은 행부터 이어진다.
             self.partial += rows;
-            return Ok(Outcome::MaxHeight { rows: appended });
+        } else {
+            self.last = frame;
+            self.partial = 0;
+            self.last_shift = Some(shift);
         }
-        self.last = frame;
-        self.partial = 0;
-        self.last_shift = Some(shift);
         self.failures = 0;
-        Ok(Outcome::Appended { rows: appended })
+        let full = rows < leaving || self.written + body.len() > room;
+        let appended = self.height().saturating_sub(previous);
+        Ok(if full {
+            Outcome::MaxHeight { rows: appended }
+        } else {
+            Outcome::Appended { rows: appended }
+        })
     }
 
     /// 아래쪽 고정 영역을 붙이고 끝낸다.
@@ -197,17 +213,28 @@ impl<W: Write> Stitcher<W> {
         let row = self.row_bytes();
         let height = self.last.height() as usize;
         let limit = self.options.max_height as usize;
-        let (from, rows) = match self.fixed {
-            Some(fixed) => (
-                height - fixed.bottom,
-                fixed.bottom.min(limit.saturating_sub(self.written)),
-            ),
-            // 한 번도 움직이지 않았으면 첫 화면이 결과다.
-            None => (0, height.min(limit)),
-        };
-        self.output
-            .write_all(&self.last.data()[from * row..(from + rows) * row])?;
-        self.written += rows;
+        match self.fixed {
+            // 아직 쓰지 않은 본문을 쓰고 아래쪽 고정 영역을 붙인다.
+            Some(fixed) => {
+                let from = fixed.top + self.partial;
+                let body = (height - fixed.bottom - from)
+                    .min(limit.saturating_sub(self.written + fixed.bottom));
+                self.output
+                    .write_all(&self.last.data()[from * row..(from + body) * row])?;
+                self.written += body;
+                let bottom = fixed.bottom.min(limit.saturating_sub(self.written));
+                let start = height - fixed.bottom;
+                self.output
+                    .write_all(&self.last.data()[start * row..(start + bottom) * row])?;
+                self.written += bottom;
+            }
+            // 한 번도 움직이지 않았으면 마지막 화면이 결과다.
+            None => {
+                let rows = height.min(limit);
+                self.output.write_all(&self.last.data()[..rows * row])?;
+                self.written = rows;
+            }
+        }
         self.output.flush()?;
         Ok(Stitched {
             width: self.last.width(),
