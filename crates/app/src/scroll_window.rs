@@ -22,6 +22,8 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
 use crate::cli::ShotOptions;
 use crate::scroll_session::{SavedImage, TempRows, save_stitched};
 use crate::shot::Stored;
@@ -45,12 +47,22 @@ const CLOSE_WAIT: Duration = Duration::from_millis(300);
 /// 클립보드와 알림의 작은 그림을 만드는 최대 크기(바이트).
 const IN_MEMORY_LIMIT: u64 = 300 * 1024 * 1024;
 
+/// 캡처하는 동안 어느 창에 있어도 받는 키. 다른 프로그램을 눌러도 시작하고 끝낼 수 있게 한다.
+const KEYS: [(&str, ScrollCommand); 4] = [
+    ("Space", ScrollCommand::Next),
+    ("Enter", ScrollCommand::Enter),
+    ("NumpadEnter", ScrollCommand::Enter),
+    ("Escape", ScrollCommand::Cancel),
+];
+
 /// 막대에서 보내는 요청.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ScrollCommand {
-    /// 한 쪽 내려가기.
+    /// 한 쪽 내려가기. 권한이 없으면 권한 설정을 연다.
     Next,
+    /// Enter 키. 시작하기 전에는 [`ScrollCommand::Next`], 그 뒤에는 [`ScrollCommand::Finish`]다.
+    Enter,
     /// 지금까지의 결과를 저장하고 끝내기.
     Finish,
     /// 최대 높이를 넘어 계속하고, 저장할 때 나누기.
@@ -187,6 +199,7 @@ pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, options: ShotOption
     thread::spawn(move || {
         let result = open_windows(&app, &info, view.region).and_then(|()| {
             thread::sleep(CLOSE_WAIT);
+            register_keys(&app);
             record(&app, &info, rect, &options, view, &receiver)
         });
         close(&app);
@@ -261,8 +274,28 @@ fn raise(window: &WebviewWindow, at: LogicalPosition<f64>, layer: u8) -> tauri::
     })
 }
 
+fn register_keys(app: &AppHandle) {
+    for (key, command) in KEYS {
+        let result = app
+            .global_shortcut()
+            .on_shortcut(key, move |app, _, event| {
+                if event.state == ShortcutState::Pressed {
+                    send(app, command);
+                }
+            });
+        // 등록하지 못해도 단추와, 막대 창에 있을 때의 키는 쓸 수 있다.
+        if let Err(e) = result {
+            eprintln!("{key} 키를 등록하지 못했습니다: {e}");
+        }
+    }
+}
+
 fn close(app: &AppHandle) {
     lock(&app.state::<Scrolling>().0).take();
+    for (key, _) in KEYS {
+        // 다른 프로그램이 키를 다시 받도록 반드시 푼다. 등록하지 못한 키는 실패해도 된다.
+        let _ = app.global_shortcut().unregister(key);
+    }
     for label in [BORDER, BAR] {
         if let Some(window) = app.get_webview_window(label) {
             // 이미 닫히는 중이면 실패해도 된다.
@@ -288,6 +321,19 @@ struct Step {
     height_before: u32,
     sent_at: Option<Instant>,
     last_growth: Instant,
+}
+
+/// 키와 단추의 요청을 지금 상태에서 할 일로 바꾼다.
+fn resolve(command: ScrollCommand, started: bool, can_scroll: bool) -> ScrollCommand {
+    let command = match command {
+        ScrollCommand::Enter if started => ScrollCommand::Finish,
+        ScrollCommand::Enter => ScrollCommand::Next,
+        other => other,
+    };
+    match command {
+        ScrollCommand::Next if !can_scroll => ScrollCommand::Permission,
+        other => other,
+    }
 }
 
 /// 영역 가운데에 마우스를 두고 한 쪽만큼 스크롤한 뒤 마우스를 되돌린다.
@@ -347,6 +393,8 @@ fn record(
     // 이번 "다음 쪽"에서 겹침을 못 찾은 횟수.
     let mut lost = 0;
     let mut checked = Instant::now();
+    // "다음 쪽"을 한 번이라도 시작했는지 여부.
+    let mut started_scrolling = false;
     let control = |status: &Status| {
         if status.height > progress.height
             && let Some(step) = &mut step
@@ -385,10 +433,13 @@ fn record(
         }
 
         let mut control = Control::Continue;
-        match commands.try_recv() {
-            Ok(ScrollCommand::Next)
-                if step.is_none() && progress.can_scroll && progress.notice != Notice::Full =>
-            {
+        let command = commands
+            .try_recv()
+            .ok()
+            .map(|c| resolve(c, started_scrolling, progress.can_scroll));
+        match command {
+            Some(ScrollCommand::Next) if step.is_none() && progress.notice != Notice::Full => {
+                started_scrolling = true;
                 progress.notice = Notice::None;
                 lost = 0;
                 let sent = Arc::new(AtomicBool::new(false));
@@ -408,15 +459,15 @@ fn record(
                     sent.store(true, Ordering::SeqCst);
                 });
             }
-            Ok(ScrollCommand::Finish) => control = Control::Finish,
-            Ok(ScrollCommand::Cancel) => control = Control::Cancel,
-            Ok(ScrollCommand::Split) => {
+            Some(ScrollCommand::Finish) => control = Control::Finish,
+            Some(ScrollCommand::Cancel) => control = Control::Cancel,
+            Some(ScrollCommand::Split) => {
                 split = Some(max_height);
                 progress.notice = Notice::None;
                 progress.max_height = 0;
                 control = Control::SetMaxHeight(u32::MAX);
             }
-            Ok(ScrollCommand::Permission) => {
+            Some(ScrollCommand::Permission) => {
                 thread::spawn(|| {
                     if let Err(e) =
                         kcapture_platform::open_permission_settings(Permission::Accessibility)
@@ -543,6 +594,15 @@ mod tests {
         assert_eq!(at((500.0, 780.0, 600.0, 120.0)), (772.0, 700.0));
         // 화면 밖으로 나가지 않는다.
         assert_eq!(at((0.0, 0.0, 100.0, 600.0)).0, 0.0);
+    }
+
+    #[test]
+    fn enter_starts_then_finishes() {
+        use ScrollCommand::{Enter, Finish, Next, Permission};
+        assert_eq!(resolve(Enter, false, true), Next);
+        assert_eq!(resolve(Enter, true, true), Finish);
+        assert_eq!(resolve(Next, true, true), Next);
+        assert_eq!(resolve(Enter, false, false), Permission);
     }
 
     #[test]

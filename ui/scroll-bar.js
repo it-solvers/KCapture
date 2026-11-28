@@ -6,6 +6,8 @@ const appWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
 const $ = (id) => document.getElementById(id);
 
 let progress = null;
+// "다음 쪽"을 한 번이라도 눌렀는지. 누르기 전에는 시작 방법을 알려 준다.
+let started = false;
 
 function showMessage(text) {
   $('message').textContent = text;
@@ -24,6 +26,7 @@ const NOTICES = {
 
 function render(next) {
   progress = next;
+  if (next.busy) started = true;
   $('length').textContent = `${next.height.toLocaleString()}px`;
   const full = next.notice === 'full';
   $('split').hidden = !full;
@@ -32,7 +35,12 @@ function render(next) {
   $('next').classList.toggle('busy', next.busy);
   $('next').classList.toggle('locked', !next.can_scroll);
   $('next').title = next.can_scroll ? '다음 쪽 (Space)' : '손쉬운 사용 권한 허용';
-  let message = NOTICES[next.notice] ?? '';
+  // 지금 눌러야 할 버튼이 눈에 띄게 움직인다.
+  const waiting = !started && !next.saving;
+  $('next').classList.toggle('attention', waiting);
+  $('finish').classList.toggle('attention', !next.saving && ['end', 'lost'].includes(next.notice));
+  $('split').classList.toggle('attention', full);
+  let message = NOTICES[next.notice] ?? (waiting ? '파란 버튼(Space·Enter)을 눌러 시작하세요' : '');
   if (!next.can_scroll) message = '손쉬운 사용 권한이 필요합니다. 파란 버튼을 눌러 허용하세요';
   if (next.saving) message = '저장하는 중…';
   showMessage(message);
@@ -41,21 +49,14 @@ function render(next) {
   }
 }
 
-function nextPage() {
-  if (!progress || progress.busy) return;
-  send(progress.can_scroll ? 'next' : 'permission');
-}
-
-$('next').addEventListener('click', nextPage);
+$('next').addEventListener('click', () => send('next'));
 $('split').addEventListener('click', () => send('split'));
 $('finish').addEventListener('click', () => send('finish'));
 $('cancel').addEventListener('click', () => send('cancel'));
 document.addEventListener('keydown', (event) => {
   if (event.repeat || !['Escape', 'Enter', ' '].includes(event.key)) return;
   event.preventDefault();
-  if (event.key === 'Escape') send('cancel');
-  else if (event.key === 'Enter') send('finish');
-  else if (progress?.notice !== 'full') nextPage();
+  send({ Escape: 'cancel', Enter: 'enter', ' ': 'next' }[event.key]);
 });
 
 appWindow.listen('scroll-progress', (event) => render(event.payload));

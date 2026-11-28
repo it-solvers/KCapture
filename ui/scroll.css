@@ -7,7 +7,7 @@ body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", syste
 .border #region.top span { display: none; }
 /* 조작 단추: 작게 두되 어떤 화면 위에서도 보이도록 진한 바탕과 흰 테두리를 쓴다. */
 .bar { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 4px; }
-.row { display: flex; align-items: center; gap: 5px; margin: 3px; padding: 4px 5px 4px 11px; border-radius: 20px; background: #18181b; border: 1px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
+.row { display: flex; align-items: center; gap: 5px; margin: 5px; padding: 4px 5px 4px 11px; border-radius: 20px; background: #18181b; border: 1px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
 .length { margin-right: 4px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 button { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 15px; background: #71717a; cursor: pointer; }
 button:hover { filter: brightness(1.2); }
@@ -15,8 +15,17 @@ button svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 
 button.next { background: #2563eb; }
 button.done { background: #16a34a; }
 button:disabled { opacity: .45; cursor: default; }
+/* 처음 쓰는 사람이 찾을 수 있도록 퍼지는 테두리와 움직임을 준다. */
+button.attention { animation: ring 1.2s ease-out infinite; }
+button.attention svg { animation: down .6s ease-in-out infinite; }
+button.done.attention { animation-name: ring-done; }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(96, 165, 250, 1); } 100% { box-shadow: 0 0 0 9px rgba(96, 165, 250, 0); } }
+@keyframes ring-done { 0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 1); } 100% { box-shadow: 0 0 0 9px rgba(74, 222, 128, 0); } }
 button.busy svg { animation: down .7s ease-in-out infinite; }
 button.locked { box-shadow: 0 0 0 2px #fde68a; }
 @keyframes down { 50% { transform: translateY(3px); } }
-@media (prefers-reduced-motion: reduce) { button.busy svg { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  button.busy svg, button.attention, button.attention svg { animation: none; }
+  button.attention { box-shadow: 0 0 0 4px #93c5fd; }
+}
 #message { max-width: 100%; box-sizing: border-box; padding: 4px 9px; border-radius: 10px; background: #18181b; color: #fde68a; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
