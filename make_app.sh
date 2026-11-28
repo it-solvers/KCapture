@@ -25,6 +25,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSMicrophoneUsageDescription</key><string>마이크 소리를 녹화 영상에 넣을 때만 사용합니다. 소리는 이 컴퓨터 밖으로 나가지 않습니다.</string>
 </dict>
 </plist>
 PLIST

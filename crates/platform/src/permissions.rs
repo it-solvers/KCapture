@@ -15,7 +15,8 @@ pub enum Permission {
 
 #[cfg(target_os = "macos")]
 mod mac {
-    use objc2::runtime::AnyObject;
+    use block2::RcBlock;
+    use objc2::runtime::{AnyObject, Bool};
     use objc2::{class, msg_send};
 
     #[link(name = "ApplicationServices", kind = "framework")]
@@ -28,6 +29,8 @@ mod mac {
         static AVMediaTypeAudio: *const AnyObject;
     }
 
+    /// `AVAuthorizationStatusNotDetermined`.
+    const NOT_DETERMINED: isize = 0;
     /// `AVAuthorizationStatusAuthorized`.
     const AUTHORIZED: isize = 3;
 
@@ -36,16 +39,40 @@ mod mac {
         unsafe { AXIsProcessTrusted() != 0 }
     }
 
-    pub fn microphone() -> bool {
+    fn microphone_status() -> isize {
         // SAFETY: AVMediaTypeAudio는 AVFoundation이 제공하는 상수 문자열이고,
         // authorizationStatusForMediaType:는 NSInteger를 돌려주며 권한을 요청하지 않는다.
         unsafe {
-            let status: isize = msg_send![
+            msg_send![
                 class!(AVCaptureDevice),
                 authorizationStatusForMediaType: AVMediaTypeAudio
-            ];
-            status == AUTHORIZED
+            ]
         }
+    }
+
+    pub fn microphone() -> bool {
+        microphone_status() == AUTHORIZED
+    }
+
+    /// 아직 묻지 않았으면 OS의 허용 안내를 띄우고 `true`를 돌려준다.
+    ///
+    /// 앱 묶음의 Info.plist에 `NSMicrophoneUsageDescription`이 있어야 한다.
+    pub fn ask_microphone() -> bool {
+        if microphone_status() != NOT_DETERMINED {
+            return false;
+        }
+        // 결과는 안내 화면이 다시 앞에 올 때 상태를 읽어 반영한다.
+        let done = RcBlock::new(|_granted: Bool| {});
+        // SAFETY: requestAccessForMediaType:completionHandler:는 BOOL 하나를 받는 블록을
+        // 복사해 보관하므로 호출 뒤에 `done`이 사라져도 된다.
+        unsafe {
+            let _: () = msg_send![
+                class!(AVCaptureDevice),
+                requestAccessForMediaType: AVMediaTypeAudio,
+                completionHandler: &*done
+            ];
+        }
+        true
     }
 }
 
@@ -62,8 +89,12 @@ pub fn is_granted(permission: Permission) -> bool {
 /// 시스템 설정의 해당 권한 화면을 연다.
 ///
 /// 화면 녹화는 먼저 허용을 요청해 목록에 앱이 나타나게 한다.
+/// 마이크를 아직 묻지 않았으면 설정을 여는 대신 허용 안내를 띄운다.
 #[cfg(target_os = "macos")]
 pub fn open_permission_settings(permission: Permission) -> Result<(), OpenError> {
+    if permission == Permission::Microphone && mac::ask_microphone() {
+        return Ok(());
+    }
     let pane = match permission {
         Permission::ScreenCapture => {
             core_graphics::access::ScreenCaptureAccess.request();
