@@ -44,6 +44,11 @@ impl Pacer {
                 .map_or(Duration::ZERO, |since| now.saturating_duration_since(since))
     }
 
+    /// 녹화 중이면 (이번 구간을 시작한 시각, 그 전까지 녹화한 시간).
+    pub(crate) fn segment(&self) -> Option<(Instant, Duration)> {
+        self.since.map(|since| (since, self.before))
+    }
+
     /// 지금 넣어야 하는 장면 수. 넣은 것으로 센다. 첫 장면은 시작하자마자 넣는다.
     pub(crate) fn take(&mut self, now: Instant) -> u64 {
         let frames = self.elapsed(now).as_nanos() * u128::from(self.fps) / 1_000_000_000;

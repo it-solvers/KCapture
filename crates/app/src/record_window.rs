@@ -45,6 +45,8 @@ const TOP_LAYER: u16 = 1000;
 const DRAW_WAIT: Duration = Duration::from_millis(1500);
 /// 시작 전에 세는 수.
 const COUNTDOWN: u8 = 5;
+/// 저장 진행 정도를 확인하는 간격.
+const PERCENT_POLL: Duration = Duration::from_millis(100);
 /// 녹화 상태를 확인하는 간격.
 const POLL: Duration = Duration::from_millis(200);
 /// 단추와 단축키에서 보내는 요청.
@@ -87,6 +89,8 @@ pub struct Progress {
     /// 일시정지를 뺀 녹화 시간(초).
     pub seconds: u64,
     pub paused: bool,
+    /// 저장하는 동안 진행한 정도(%).
+    pub percent: Option<u8>,
 }
 
 /// 테두리와 단추를 그릴 값. 좌표는 모니터 왼쪽 위 기준의 화면 좌표다.
@@ -508,12 +512,26 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
         ripple: pointer.ripple_size(),
         pointer: Box::new(pointer),
     });
+    // 첫 장면부터 소리가 담기도록 미리 녹음을 시작한다. 시작 전의 소리는 버려진다.
+    let sound = if settings.video.system_audio {
+        match kcapture_audio::system_audio() {
+            Ok(sound) => Some(sound),
+            Err(e) => {
+                // 소리를 가져오지 못해도 영상 녹화는 포기하지 않는다.
+                let message = format!("{e}. 소리 없이 녹화합니다.");
+                notify::show_message(app, "소리를 녹음하지 못합니다", &message);
+                None
+            }
+        }
+    } else {
+        None
+    };
     if settings.video.countdown && !count_down(app, progress, messages) {
         println!("녹화를 취소했습니다");
         return Ok(());
     }
     let (temp, output) = (options.temp.clone(), options.output.clone());
-    let recorder = Recorder::start(source, options, overlay)?;
+    let recorder = Recorder::start(source, sound, options, overlay)?;
     let mut watch = record_safety::Watch::new(info.id.0, temp.clone());
     // 녹화하는 동안에는 OS가 끝내기 전에 먼저 묻게 한다. 끝나면 되돌린다.
     let _guard = QuitGuard::new(app);
@@ -564,6 +582,16 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
     }
     progress.phase = Phase::Saving;
     publish(app, progress);
+    recorder.request_stop();
+    // 소리를 합치는 동안 진행한 정도를 보여 준다.
+    while !recorder.is_finished() {
+        let percent = recorder.status().finishing;
+        if percent != progress.percent {
+            progress.percent = percent;
+            publish(app, progress);
+        }
+        thread::sleep(PERCENT_POLL);
+    }
     let stopped = recorder.stop();
     if stopped.is_err() {
         // 저장 실패 안내를 볼 수 있도록 끝내기를 그만둔다.
@@ -580,7 +608,7 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
         Ok(outcome) => outcome,
         Err(e) if discard => {
             // 버리기로 한 녹화다. 임시 파일이 없으면 지울 것도 없다.
-            let _ = std::fs::remove_file(&temp);
+            let _ = kcapture_record::discard(&temp);
             println!("저장하지 않고 끝냈습니다: {e}");
             return Ok(());
         }
@@ -660,6 +688,13 @@ fn report(app: &AppHandle, settings: &Settings, outcome: &Outcome) {
         outcome.duration.as_secs()
     );
     library_window::changed(app);
+    if let Some(reason) = &outcome.sound_lost {
+        let message = format!(
+            "{reason}. 끊긴 뒤는 소리 없이 저장했습니다: {}",
+            outcome.path.display()
+        );
+        notify::show_message(app, "녹화 중 소리가 끊겼습니다", &message);
+    }
     if let Some(reason) = &outcome.interrupted {
         let message = format!(
             "{reason}. 그때까지의 영상은 저장했습니다: {}",

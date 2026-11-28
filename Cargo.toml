@@ -9,6 +9,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+KCapture-audio = { path = "crates/audio" }
 KCapture-capture = { path = "crates/capture" }
 KCapture-core = { path = "crates/core" }
 KCapture-platform = { path = "crates/platform" }

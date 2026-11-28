@@ -8,6 +8,10 @@ publish.workspace = true
 name = "kcapture_audio"
 
 [dependencies]
+thiserror = "2"
 
 [lints]
 workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+screencapturekit = { version = "=12.0.0", features = ["macos_15_0"] }

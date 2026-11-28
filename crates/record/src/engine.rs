@@ -8,13 +8,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use kcapture_audio::AudioSource;
 use kcapture_capture::FrameSource;
 use kcapture_core::Frame;
 
 use crate::RecordError;
 use crate::decor::{Decorator, PointerSource, RippleSize};
-use crate::ffmpeg::{Encoder, recover};
+use crate::ffmpeg::{Encoder, remux};
 use crate::pacer::Pacer;
+use crate::sound::{Track, audio_path};
 
 /// 첫 화면을 기다리는 시간.
 const FIRST_FRAME_WAIT: Duration = Duration::from_secs(5);
@@ -57,6 +59,8 @@ pub struct Status {
     pub frames: u64,
     /// 제때 넣지 못해 앞 장면을 반복해 채운 수.
     pub late: u64,
+    /// 끝낸 뒤 저장하는 중이면 진행한 정도(%).
+    pub finishing: Option<u8>,
 }
 
 /// 녹화 결과.
@@ -70,6 +74,8 @@ pub struct Outcome {
     pub status: Status,
     /// 사용자가 끝낸 것이 아니라 문제가 생겨 멈췄으면 그 이유. 그때까지의 영상은 저장했다.
     pub interrupted: Option<String>,
+    /// 소리를 녹음하던 중에 끊겼으면 그 이유. 영상은 끝까지 녹화했다.
+    pub sound_lost: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -99,9 +105,11 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    /// 첫 화면을 받아 크기를 정하고 녹화를 시작한다. `overlay`가 있으면 장면에 마우스를 그린다.
+    /// 첫 화면을 받아 크기를 정하고 녹화를 시작한다. `sound`가 있으면 소리를 함께 녹음하고,
+    /// `overlay`가 있으면 장면에 마우스를 그린다.
     pub fn start(
         mut source: Box<dyn FrameSource>,
+        sound: Option<Box<dyn AudioSource>>,
         options: Options,
         overlay: Option<Overlay>,
     ) -> Result<Self, RecordError> {
@@ -126,6 +134,17 @@ impl Recorder {
                 fs::create_dir_all(folder)?;
             }
         }
+        let sound_file = audio_path(&options.temp);
+        let track = match sound {
+            Some(sound) => Some(Track::create(sound, &sound_file)?),
+            None => {
+                // 같은 이름의 지난 소리가 남아 있으면 이번 영상에 섞이지 않게 한다.
+                match fs::remove_file(&sound_file) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                    _ => None,
+                }
+            }
+        };
         let encoder = Encoder::start(
             &options.ffmpeg,
             size,
@@ -152,12 +171,19 @@ impl Recorder {
                 latest: &latest,
                 decorator,
             };
-            let interrupted = encode(encoder, &options, &receiver, pictures, &shared);
+            let mut track = track;
+            let interrupted = encode(
+                encoder,
+                &options,
+                &receiver,
+                pictures,
+                track.as_mut(),
+                &shared,
+            );
             done.store(true, Ordering::SeqCst);
             // 수집 스레드는 화면 수집을 끝낸 뒤 돌아온다.
             let _ = collector.join();
-            let status = *lock(&shared);
-            finish(options, status, interrupted)
+            finish(options, track, &shared, interrupted)
         });
         Ok(Self {
             control,
@@ -190,6 +216,12 @@ impl Recorder {
     /// 문제가 생겨 스스로 끝났는지 여부. 그러면 [`Recorder::stop`]으로 결과를 받는다.
     pub fn is_finished(&self) -> bool {
         self.worker.is_finished()
+    }
+
+    /// 녹화를 끝내라고 알리고 바로 돌아온다. 저장하는 동안의 진행 정도는
+    /// [`Recorder::status`]로, 끝났는지는 [`Recorder::is_finished`]로 확인한다.
+    pub fn request_stop(&self) {
+        let _ = self.control.send(Control::Stop);
     }
 
     /// 녹화를 끝내고 저장한다.
@@ -267,6 +299,7 @@ fn encode(
     options: &Options,
     control: &Receiver<Control>,
     mut pictures: Pictures<'_>,
+    mut track: Option<&mut Track>,
     status: &Mutex<Status>,
 ) -> Option<String> {
     let mut pacer = Pacer::new(options.fps, Instant::now());
@@ -285,6 +318,11 @@ fn encode(
         count.elapsed = pacer.elapsed(Instant::now());
         count.paused = pacer.is_paused();
         *lock(status) = count;
+        if let Some(track) = &mut track
+            && let Err(e) = track.collect(&pacer)
+        {
+            break Some(format!("소리를 저장하지 못했습니다: {e}"));
+        }
         if error.is_some() || stopping {
             break error.or(interrupted);
         }
@@ -294,7 +332,13 @@ fn encode(
             pacer.wait(Instant::now())
         };
         match control.recv_timeout(wait) {
-            Ok(Control::Pause) => pacer.pause(Instant::now()),
+            Ok(Control::Pause) => {
+                // 멈추기 전까지의 소리를 먼저 쓴다. 실패하면 다음 번에 알게 된다.
+                if let Some(track) = &mut track {
+                    let _ = track.collect(&pacer);
+                }
+                pacer.pause(Instant::now());
+            }
             Ok(Control::Resume) => {
                 if pacer.is_paused()
                     && let Some(decorator) = &mut pictures.decorator
@@ -321,21 +365,40 @@ fn encode(
 
 fn finish(
     options: Options,
-    status: Status,
+    track: Option<Track>,
+    status: &Arc<Mutex<Status>>,
     interrupted: Option<String>,
 ) -> Result<Outcome, RecordError> {
+    let last = *lock(status);
+    let duration = Duration::from_secs_f64(last.frames as f64 / f64::from(options.fps.max(1)));
+    lock(status).finishing = Some(0);
+    // 소리의 끝을 정리하지 못해도 영상은 저장한다.
+    let sound_lost = track.and_then(|t| {
+        t.finish(duration)
+            .unwrap_or_else(|e| Some(format!("소리를 저장하지 못했습니다: {e}")))
+    });
+    let shared = Arc::clone(status);
+    let report = Box::new(move |at: Duration| {
+        let done = at.as_secs_f64() / duration.as_secs_f64().max(0.001);
+        lock(&shared).finishing = Some((done * 100.0).clamp(0.0, 99.0) as u8);
+    });
     // 문제가 있었어도 임시 파일에 남은 만큼은 저장한다.
-    if let Err(e) = recover(&options.ffmpeg, &options.temp, &options.output) {
+    if let Err(e) = remux(
+        &options.ffmpeg,
+        &options.temp,
+        &options.output,
+        Some(report),
+    ) {
         return Err(match interrupted {
             Some(reason) => RecordError::Encoder(reason),
             None => e,
         });
     }
-    let duration = Duration::from_secs_f64(status.frames as f64 / f64::from(options.fps.max(1)));
     Ok(Outcome {
         path: options.output,
         duration,
-        status,
+        status: last,
         interrupted,
+        sound_lost,
     })
 }

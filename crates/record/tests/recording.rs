@@ -7,6 +7,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use kcapture_audio::{AudioError, AudioSource, Chunk};
 use kcapture_capture::{CaptureError, FrameSource};
 use kcapture_core::{Frame, PixelFormat};
 use kcapture_record::{Options, RecordError, Recorder, find_ffmpeg, recover};
@@ -113,8 +114,13 @@ fn records_still_screen_without_paused_time() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let folder = Folder::new("pause");
     // 홀수 크기는 1픽셀 줄어든다.
-    let recorder =
-        Recorder::start(Still::boxed(101, 51, None), folder.options(&ffmpeg), None).unwrap();
+    let recorder = Recorder::start(
+        Still::boxed(101, 51, None),
+        None,
+        folder.options(&ffmpeg),
+        None,
+    )
+    .unwrap();
     thread::sleep(Duration::from_millis(1000));
     recorder.pause();
     thread::sleep(Duration::from_millis(200));
@@ -141,7 +147,7 @@ fn source_failure_keeps_what_was_recorded() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let folder = Folder::new("fail");
     let source = Still::boxed(64, 48, Some(Duration::from_millis(600)));
-    let recorder = Recorder::start(source, folder.options(&ffmpeg), None).unwrap();
+    let recorder = Recorder::start(source, None, folder.options(&ffmpeg), None).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     while !recorder.is_finished() {
         assert!(Instant::now() < deadline);
@@ -157,7 +163,8 @@ fn cut_off_temp_file_can_be_recovered() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let folder = Folder::new("recover");
     let options = folder.options(&ffmpeg);
-    let recorder = Recorder::start(Still::boxed(64, 48, None), options.clone(), None).unwrap();
+    let recorder =
+        Recorder::start(Still::boxed(64, 48, None), None, options.clone(), None).unwrap();
     thread::sleep(Duration::from_millis(5500));
     // 끝내기 전의 임시 파일을 복사해 끝을 잘라, 강제 종료로 남은 파일을 흉내 낸다.
     let mut data = fs::read(&options.temp).unwrap();
@@ -178,7 +185,7 @@ fn never_overwrites_an_existing_file() {
     let folder = Folder::new("exists");
     let options = folder.options(&ffmpeg);
     fs::write(&options.output, "keep").unwrap();
-    let result = Recorder::start(Still::boxed(64, 48, None), options.clone(), None);
+    let result = Recorder::start(Still::boxed(64, 48, None), None, options.clone(), None);
     assert!(matches!(result, Err(RecordError::AlreadyExists(_))));
     assert_eq!(fs::read_to_string(&options.output).unwrap(), "keep");
 }
@@ -187,11 +194,75 @@ fn never_overwrites_an_existing_file() {
 fn interruption_saves_and_keeps_the_reason() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let folder = Folder::new("interrupt");
-    let recorder =
-        Recorder::start(Still::boxed(64, 48, None), folder.options(&ffmpeg), None).unwrap();
+    let recorder = Recorder::start(
+        Still::boxed(64, 48, None),
+        None,
+        folder.options(&ffmpeg),
+        None,
+    )
+    .unwrap();
     thread::sleep(Duration::from_millis(500));
     recorder.interrupt("저장 공간 부족 시험".to_owned());
     let outcome = recorder.stop().unwrap();
     assert_eq!(outcome.interrupted.as_deref(), Some("저장 공간 부족 시험"));
     assert!(probe(&ffmpeg, &outcome.path).2 >= 5);
+}
+
+/// 지난번 이후의 시간만큼 낮은 소리를 주는 가짜 녹음.
+struct Hum(Instant);
+
+impl AudioSource for Hum {
+    fn drain(&mut self) -> Result<Vec<Chunk>, AudioError> {
+        let start = self.0;
+        let frames = (start.elapsed().as_secs_f64() * f64::from(kcapture_audio::RATE)) as usize;
+        if frames == 0 {
+            return Ok(Vec::new());
+        }
+        self.0 = start + Duration::from_secs_f64(frames as f64 / f64::from(kcapture_audio::RATE));
+        let samples = (0..frames * 2)
+            .map(|i| if (i / 200) % 2 == 0 { 2000 } else { -2000 })
+            .collect();
+        Ok(vec![Chunk { start, samples }])
+    }
+}
+
+/// 소리 길이(초). 소리가 없으면 `None`.
+fn sound_seconds(ffmpeg: &Path, file: &Path) -> Option<f64> {
+    let output = Command::new(ffmpeg.with_file_name("ffprobe"))
+        .args(["-v", "error", "-select_streams", "a:0"])
+        .args(["-show_entries", "stream=duration", "-of", "csv=p=0"])
+        .arg(file)
+        .output()
+        .unwrap();
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .ok()
+}
+
+#[test]
+fn sound_is_as_long_as_the_video_without_paused_time() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let folder = Folder::new("sound");
+    let recorder = Recorder::start(
+        Still::boxed(64, 48, None),
+        Some(Box::new(Hum(Instant::now()))),
+        folder.options(&ffmpeg),
+        None,
+    )
+    .unwrap();
+    thread::sleep(Duration::from_millis(800));
+    recorder.pause();
+    thread::sleep(Duration::from_millis(1000));
+    recorder.resume();
+    thread::sleep(Duration::from_millis(800));
+    let outcome = recorder.stop().unwrap();
+
+    assert!(outcome.sound_lost.is_none());
+    let video = outcome.duration.as_secs_f64();
+    let sound = sound_seconds(&ffmpeg, &outcome.path).unwrap();
+    assert!((sound - video).abs() < 0.1, "{sound} {video}");
+    assert!(!folder.0.join("temp/a.mp4").exists());
+    assert!(!folder.0.join("temp/a.pcm").exists());
 }

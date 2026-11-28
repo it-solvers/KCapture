@@ -103,7 +103,7 @@ pub fn offer(app: &AppHandle) {
                 }
             }
             Some(2) => {
-                if let Err(e) = std::fs::remove_file(&temp) {
+                if let Err(e) = kcapture_record::discard(&temp) {
                     notify::show_message(app, "임시 파일을 지우지 못했습니다", &e.to_string());
                 }
             }

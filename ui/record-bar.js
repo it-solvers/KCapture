@@ -22,7 +22,8 @@ function render(progress) {
   const counting = progress.phase === 'countdown';
   document.body.classList.toggle('paused', progress.paused);
   $('time').textContent = counting ? `${progress.count}초 뒤 녹화`
-    : saving ? '저장 중…' : clock(progress.seconds);
+    : !saving ? clock(progress.seconds)
+      : progress.percent == null ? '저장 중…' : `마무리 중 ${progress.percent}%`;
   for (const id of ['start', 'cursor']) $(id).hidden = !waiting;
   $('cancel').hidden = !(waiting || counting);
   $('dot').hidden = waiting;

@@ -6,13 +6,22 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ChildStdin;
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use ffmpeg_sidecar::child::FfmpegChild;
 use ffmpeg_sidecar::command::FfmpegCommand;
 use ffmpeg_sidecar::event::{FfmpegEvent, LogLevel};
+use kcapture_audio::RATE;
 use kcapture_core::settings::VideoQuality;
 
 use crate::RecordError;
+use crate::sound::audio_path;
+
+/// 소리를 압축하는 비트 전송률.
+const AUDIO_BITRATE: &str = "160k";
+
+/// 처리한 영상 위치를 받는 곳.
+pub(crate) type Progress = Box<dyn FnMut(Duration) + Send>;
 
 /// 오류 안내에 남기는 마지막 줄 수.
 const KEPT_LINES: usize = 4;
@@ -73,7 +82,10 @@ struct Process {
 }
 
 impl Process {
-    fn spawn(command: &mut FfmpegCommand) -> Result<Self, RecordError> {
+    fn spawn(
+        command: &mut FfmpegCommand,
+        mut progress: Option<Progress>,
+    ) -> Result<Self, RecordError> {
         let mut child = command.spawn()?;
         let events = child
             .iter()
@@ -81,13 +93,20 @@ impl Process {
         let errors = thread::spawn(move || {
             let mut lines = VecDeque::new();
             for event in events {
-                if let FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, line)
-                | FfmpegEvent::Error(line) = event
-                {
-                    lines.push_back(line);
-                    if lines.len() > KEPT_LINES {
-                        lines.pop_front();
+                match event {
+                    FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, line)
+                    | FfmpegEvent::Error(line) => {
+                        lines.push_back(line);
+                        if lines.len() > KEPT_LINES {
+                            lines.pop_front();
+                        }
                     }
+                    FfmpegEvent::Progress(state) => {
+                        if let (Some(report), Some(at)) = (&mut progress, position(&state.time)) {
+                            report(at);
+                        }
+                    }
+                    _ => {}
                 }
             }
             lines
@@ -109,6 +128,15 @@ impl Process {
             }))
         }
     }
+}
+
+/// "시:분:초.소수" 표시를 시간으로 바꾼다.
+fn position(text: &str) -> Option<Duration> {
+    let mut seconds = 0.0;
+    for part in text.split(':') {
+        seconds = seconds * 60.0 + part.trim().parse::<f64>().ok()?;
+    }
+    Duration::try_from_secs_f64(seconds).ok()
 }
 
 /// 큰 화면에서 메모리를 아끼는 설정. 6016×3384에서 약 5GB가 2.2GB로 줄었다(파일은 조금 커진다).
@@ -158,7 +186,7 @@ impl Encoder {
             .args(["-movflags", "frag_keyframe+empty_moov", "-flush_packets", "1"])
             .args(["-f", "mp4"])
             .arg(temp);
-        let mut process = Process::spawn(&mut command)?;
+        let mut process = Process::spawn(&mut command, None)?;
         let input = process
             .child
             .take_stdin()
@@ -176,27 +204,64 @@ impl Encoder {
     }
 }
 
-/// 임시 영상을 다시 인코딩하지 않고 최종 MP4로 옮긴 뒤 임시 파일을 지운다.
+/// 임시 영상을 다시 인코딩하지 않고 최종 MP4로 옮긴 뒤 임시 파일을 지운다. 옆에 임시 소리
+/// 파일이 있으면 AAC로 바꿔 함께 넣는다.
 ///
 /// 정상 종료뿐 아니라 비정상 종료로 남은 임시 파일을 되살릴 때도 쓴다.
 /// 실패하면 임시 파일은 그대로 둔다.
 pub fn recover(ffmpeg: &Path, temp: &Path, output: &Path) -> Result<(), RecordError> {
+    remux(ffmpeg, temp, output, None)
+}
+
+/// [`recover`]와 같되 처리한 위치를 `progress`로 알린다.
+pub(crate) fn remux(
+    ffmpeg: &Path,
+    temp: &Path,
+    output: &Path,
+    progress: Option<Progress>,
+) -> Result<(), RecordError> {
     if output.exists() {
         return Err(RecordError::AlreadyExists(output.to_path_buf()));
     }
+    let sound = audio_path(temp);
+    let with_sound = std::fs::metadata(&sound).is_ok_and(|m| m.len() > 0);
     let mut command = FfmpegCommand::new_with_path(ffmpeg);
-    command
-        .args(["-n", "-i"])
-        .arg(temp)
-        .args(["-map", "0", "-c", "copy", "-movflags", "+faststart"])
-        .arg(output);
-    if let Err(e) = Process::spawn(&mut command).and_then(Process::finish) {
+    command.args(["-n", "-i"]).arg(temp);
+    if with_sound {
+        command
+            .args([
+                "-f",
+                "s16le",
+                "-ar",
+                &RATE.to_string(),
+                "-ch_layout",
+                "stereo",
+                "-i",
+            ])
+            .arg(&sound)
+            .args(["-map", "0:v", "-map", "1:a", "-c:v", "copy"])
+            .args(["-c:a", "aac", "-b:a", AUDIO_BITRATE]);
+    } else {
+        command.args(["-map", "0", "-c", "copy"]);
+    }
+    command.args(["-movflags", "+faststart"]).arg(output);
+    if let Err(e) = Process::spawn(&mut command, progress).and_then(Process::finish) {
         // 만들다 만 결과는 남기지 않는다. 없으면 지울 것도 없다.
         let _ = std::fs::remove_file(output);
         return Err(e);
     }
-    std::fs::remove_file(temp)?;
+    discard(temp)?;
     Ok(())
+}
+
+/// 녹화의 임시 파일(영상과 소리)을 지운다. 영상 임시 파일이 없으면 오류다.
+pub fn discard(temp: &Path) -> std::io::Result<()> {
+    // 소리를 녹음하지 않았으면 없는 것이 정상이다.
+    match std::fs::remove_file(audio_path(temp)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    std::fs::remove_file(temp)
 }
 
 #[cfg(test)]
@@ -208,5 +273,11 @@ mod tests {
         assert!(memory_args(1920, 1080).is_empty());
         assert!(memory_args(3840, 2160).is_empty());
         assert!(!memory_args(6016, 3384).is_empty());
+    }
+
+    #[test]
+    fn reads_the_position_ffmpeg_reports() {
+        assert_eq!(position("00:01:02.50"), Some(Duration::from_millis(62_500)));
+        assert_eq!(position("N/A"), None);
     }
 }

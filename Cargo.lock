@@ -6,6 +6,7 @@ version = 4
 name = "KCapture"
 version = "0.1.0"
 dependencies = [
+ "KCapture-audio",
  "KCapture-capture",
  "KCapture-core",
  "KCapture-platform",
@@ -23,6 +24,10 @@ dependencies = [
 [[package]]
 name = "KCapture-audio"
 version = "0.1.0"
+dependencies = [
+ "screencapturekit",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "KCapture-capture"
@@ -65,6 +70,7 @@ dependencies = [
 name = "KCapture-record"
 version = "0.1.0"
 dependencies = [
+ "KCapture-audio",
  "KCapture-capture",
  "KCapture-core",
  "ffmpeg-sidecar",

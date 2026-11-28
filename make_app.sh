@@ -3,8 +3,8 @@
 set -eu
 cd "$(dirname "$0")"
 
-# 함께 넣을 FFmpeg가 없으면 공식 소스로 만든다(처음 한 번만).
-[ -x target/ffmpeg/ffmpeg ] || sh build_ffmpeg.sh
+# 함께 넣을 FFmpeg가 없거나 만드는 방법이 바뀌었으면 공식 소스로 만든다.
+[ -x target/ffmpeg/ffmpeg ] && [ ! build_ffmpeg.sh -nt target/ffmpeg/ffmpeg ] || sh build_ffmpeg.sh
 
 cargo build --release -p KCapture
 

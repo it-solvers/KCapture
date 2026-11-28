@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+KCapture-audio.workspace = true
 KCapture-capture.workspace = true
 KCapture-platform.workspace = true
 KCapture-scroll.workspace = true
