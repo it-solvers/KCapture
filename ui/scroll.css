@@ -2,7 +2,8 @@
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
 body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; }
 [hidden] { display: none !important; }
-.border #region { position: fixed; outline: 3px solid #4c8dff; box-shadow: 0 0 0 100000px rgba(10, 12, 18, .45); }
+/* 어두운 정도는 선택 화면(select.css)과 같게 두어, 맞바꿀 때 밝기가 변하지 않게 한다. */
+.border #region { position: fixed; outline: 3px solid #4c8dff; box-shadow: 0 0 0 100000px rgba(10, 12, 18, .55); }
 .border #region span { position: absolute; left: -3px; top: -30px; padding: 4px 9px; border-radius: 6px; background: #2563eb; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .border #region.top span { display: none; }
 /* 조작 단추: 작게 두되 어떤 화면 위에서도 보이도록 진한 바탕과 흰 테두리를 쓴다. */

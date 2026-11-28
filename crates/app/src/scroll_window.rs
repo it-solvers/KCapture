@@ -27,7 +27,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use crate::cli::ShotOptions;
 use crate::scroll_session::{SavedImage, TempRows, save_stitched};
 use crate::shot::Stored;
-use crate::{gui, library_window, notify};
+use crate::{gui, library_window, notify, select};
 
 const BORDER: &str = "scroll-border";
 const BAR: &str = "scroll-bar";
@@ -179,13 +179,13 @@ fn bar_position(region: (f64, f64, f64, f64), screen: (f64, f64)) -> (f64, f64) 
 
 /// 영역 위에 테두리와 막대를 띄우고 스크롤 캡처를 시작한다.
 ///
-/// `close_selector`는 테두리가 그려진 뒤(실패해도 한 번은) 불러 선택 화면을 닫는다.
+/// `selectors`는 테두리가 그려진 뒤(실패해도 한 번은) 닫을 선택 창이다.
 pub fn start(
     app: &AppHandle,
     info: MonitorInfo,
     rect: Rect,
     options: ShotOptions,
-    close_selector: impl FnOnce(&AppHandle) + Send + 'static,
+    selectors: Vec<String>,
 ) {
     let (commands, receiver) = channel();
     let view = ScrollView {
@@ -202,7 +202,7 @@ pub fn start(
         let mut active = lock(&state.0);
         if active.is_some() {
             drop(active);
-            close_selector(app);
+            select::close_windows(app, &selectors);
             return;
         }
         *active = Some(Active {
@@ -215,11 +215,15 @@ pub fn start(
     // 화면 수집과 창 만들기는 화면 조작 스레드를 막지 않는 곳에서 한다.
     thread::spawn(move || {
         // 선택 창을 닫는 중에 새 창을 만들면 새 창이 함께 사라지므로, 먼저 만들고 닫는다.
+        // 새 창은 안 보이게 그린 뒤 선택 창과 한 번에 맞바꿔 깜박이지 않게 한다.
         let opened = open_windows(&app, &info, view.region);
         if opened.is_ok() && wait_drawn.recv_timeout(DRAW_WAIT).is_err() {
             eprintln!("캡처 영역 표시가 늦어 선택 화면을 먼저 닫습니다");
         }
-        close_selector(&app);
+        if opened.is_ok() {
+            swap(&app, selectors.clone());
+        }
+        select::close_windows(&app, &selectors);
         let result = opened.and_then(|()| {
             thread::sleep(CLOSE_WAIT);
             register_keys(&app);
@@ -270,27 +274,76 @@ fn open_windows(
         .accept_first_mouse(true)
         .build()
         .context("조작 막대를 만들지 못했습니다")?;
+    // 테두리의 어두운 덮개는 선택 화면처럼 메뉴 막대를 덮지 않는다.
     raise(
         &border,
         LogicalPosition::new(info.origin.0, info.origin.1),
-        0,
+        None,
     )?;
-    raise(&bar, bar_at, 1)?;
+    raise(&bar, bar_at, Some(1))?;
     bar.set_focus()?;
     Ok(())
 }
 
-/// 창을 메뉴 막대보다 위로 올리고 원하는 위치에 다시 놓는다.
-fn raise(window: &WebviewWindow, at: LogicalPosition<f64>, layer: u8) -> tauri::Result<()> {
+/// 선택 창을 감추면서 테두리와 단추를 같은 화면 갱신에 보이게 한다.
+fn swap(app: &AppHandle, selectors: Vec<String>) {
+    let (done, wait) = channel();
+    let handle = app.clone();
+    let result = app.run_on_main_thread(move || {
+        let windows = selectors
+            .iter()
+            .map(|label| (label.as_str(), 0.0))
+            .chain([(BORDER, 1.0), (BAR, 1.0)]);
+        for (label, alpha) in windows {
+            if let Some(window) = handle.get_webview_window(label) {
+                set_alpha(&window, alpha);
+            }
+        }
+        // 기다리기를 끝냈으면 받는 쪽이 없어도 된다.
+        let _ = done.send(());
+    });
+    match result {
+        Ok(()) => {
+            let _ = wait.recv_timeout(DRAW_WAIT);
+        }
+        Err(e) => eprintln!("화면을 맞바꾸지 못했습니다: {e}"),
+    }
+}
+
+/// 메인 스레드에서만 부른다.
+fn set_alpha(window: &WebviewWindow, alpha: f64) {
+    #[cfg(target_os = "macos")]
+    if let Ok(pointer) = window.ns_window() {
+        // SAFETY: 살아 있는 창의 NSWindow이며 호출하는 쪽이 메인 스레드다.
+        unsafe { kcapture_platform::set_window_alpha(pointer, alpha) };
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, alpha);
+}
+
+/// 창을 안 보이게 둔 채 높이를 정하고 원하는 위치에 다시 놓는다. `above_menu_bar`가 없으면
+/// 메뉴 막대 아래에 둔다.
+fn raise(
+    window: &WebviewWindow,
+    at: LogicalPosition<f64>,
+    above_menu_bar: Option<u8>,
+) -> tauri::Result<()> {
     let target = window.clone();
     window.run_on_main_thread(move || {
+        // 그려지기 전과 맞바꾸기 전에는 보이지 않는다.
+        set_alpha(&target, 0.0);
         #[cfg(target_os = "macos")]
         if let Ok(pointer) = target.ns_window() {
             // SAFETY: 방금 만든 창의 NSWindow이며 메인 스레드에서 실행 중이다.
-            unsafe { kcapture_platform::raise_above_menu_bar(pointer, layer) };
+            unsafe {
+                match above_menu_bar {
+                    Some(layer) => kcapture_platform::raise_above_menu_bar(pointer, layer),
+                    None => kcapture_platform::place_below_menu_bar(pointer),
+                }
+            }
         }
         #[cfg(not(target_os = "macos"))]
-        let _ = layer;
+        let _ = above_menu_bar;
         if let Err(e) = target.set_position(at) {
             eprintln!("창 위치를 맞추지 못했습니다: {e}");
         }

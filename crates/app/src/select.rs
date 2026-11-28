@@ -382,7 +382,8 @@ fn end(app: &AppHandle) -> Option<Session> {
     Some(session)
 }
 
-fn close_windows(app: &AppHandle, labels: impl IntoIterator<Item = impl AsRef<str>>) {
+/// 선택 창들을 없앤다.
+pub fn close_windows(app: &AppHandle, labels: impl IntoIterator<Item = impl AsRef<str>>) {
     for label in labels {
         if let Some(window) = app.get_webview_window(label.as_ref()) {
             // 이미 닫히는 중이면 실패해도 된다.
@@ -447,9 +448,7 @@ pub fn confirm_scroll(
     let session = take(&app).ok_or("영역 선택이 이미 끝났습니다")?;
     let labels: Vec<String> = session.screens.keys().cloned().collect();
     // 선택 표시가 끊겨 보이지 않도록, 선택 창은 캡처 영역 표시가 그려진 뒤에 닫는다.
-    scroll_window::start(&app, info, rect, session.options, move |app| {
-        close_windows(app, &labels);
-    });
+    scroll_window::start(&app, info, rect, session.options, labels);
     Ok(())
 }
 
@@ -497,6 +496,8 @@ fn open_window(app: &AppHandle, label: &str, info: &MonitorInfo) -> tauri::Resul
         .position(info.origin.0, info.origin.1)
         .inner_size(width, height)
         .decorations(false)
+        // 불투명한 창이 덮으면 아래 프로그램이 그리기를 멈춰, 닫을 때 영상 부분이 잠깐 검게 보인다.
+        .transparent(true)
         .shadow(false)
         .resizable(false)
         .always_on_top(true)
