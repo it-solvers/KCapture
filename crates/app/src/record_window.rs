@@ -43,6 +43,9 @@ const SAVE_WAIT: Duration = Duration::from_secs(120);
 const TOP_LAYER: u16 = 1000;
 /// 화면이 그려지기를 기다리는 최대 시간.
 const DRAW_WAIT: Duration = Duration::from_millis(1500);
+/// 카운트다운을 시작한 뒤 이 시간이 지나야 "바로 시작"을 받는다. "녹화 시작"을 두 번 누른
+/// 것으로 카운트다운을 건너뛰지 않게 한다.
+const SKIP_AFTER: Duration = Duration::from_millis(600);
 /// 시작 전에 세는 수.
 const COUNTDOWN: u8 = 5;
 /// 저장 진행 정도를 확인하는 간격.
@@ -377,11 +380,13 @@ fn wait_for_start(messages: &Receiver<Message>, mut adjusted: impl FnMut()) -> b
     }
 }
 
-/// [`COUNTDOWN`]초를 센다. 그동안 녹화 단축키나 취소 단추를 누르면 거짓이다.
+/// [`COUNTDOWN`]초를 센다. 그동안 녹화 단축키나 취소 단추를 누르면 거짓이다. "바로 시작"을
+/// 누르면 남은 수를 건너뛰고 참을 돌려준다.
 ///
 /// 영상을 재생할 수 있도록 다른 키는 가져가지 않는다.
 fn count_down(app: &AppHandle, mut progress: Progress, messages: &Receiver<Message>) -> bool {
     progress.phase = Phase::Countdown;
+    let started = Instant::now();
     for count in (1..=COUNTDOWN).rev() {
         progress.count = count;
         publish(app, progress);
@@ -390,6 +395,9 @@ fn count_down(app: &AppHandle, mut progress: Progress, messages: &Receiver<Messa
             match messages.recv_timeout(left) {
                 Ok(Message::Command(RecordCommand::Stop | RecordCommand::Toggle))
                 | Err(RecvTimeoutError::Disconnected) => return false,
+                Ok(Message::Command(RecordCommand::Start)) if started.elapsed() >= SKIP_AFTER => {
+                    return true;
+                }
                 Ok(_) => {}
                 Err(RecvTimeoutError::Timeout) => break,
             }

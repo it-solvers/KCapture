@@ -21,10 +21,13 @@ function render(progress) {
   const saving = progress.phase === 'saving';
   const counting = progress.phase === 'countdown';
   document.body.classList.toggle('paused', progress.paused);
-  $('time').textContent = counting ? `${progress.count}초 뒤 녹화`
+  $('time').textContent = counting ? `${progress.count}초`
     : !saving ? clock(progress.seconds)
       : progress.percent == null ? '저장 중…' : `마무리 중 ${progress.percent}%`;
-  for (const id of ['start', 'cursor']) $(id).hidden = !waiting;
+  $('start').hidden = !(waiting || counting);
+  $('start').textContent = counting ? '● 바로 시작' : '● 녹화 시작';
+  $('start').title = counting ? '남은 수를 건너뛰고 녹화 시작' : '녹화 시작 (⌥⇧5)';
+  $('cursor').hidden = !waiting;
   $('cancel').hidden = !(waiting || counting);
   $('dot').hidden = waiting;
   $('time').hidden = waiting;
