@@ -3,6 +3,8 @@
 //! 화면 수집과 휠 입력은 이 크레이트 밖에서 하며, 여기서는 받은 화면만 다룬다.
 
 mod overlap;
+mod run;
 mod stitch;
 
+pub use run::{Control, End, RunError, Status, run};
 pub use stitch::{Options, Outcome, StitchError, Stitched, Stitcher};

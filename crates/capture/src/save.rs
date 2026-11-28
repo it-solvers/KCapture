@@ -1,5 +1,5 @@
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
 use image::codecs::jpeg::JpegEncoder;
@@ -18,6 +18,9 @@ pub enum SaveError {
     /// 이미지 형식 변환 실패.
     #[error("이미지를 저장 형식으로 바꾸지 못했습니다: {0}")]
     Encode(#[from] image::ImageError),
+    /// 긴 PNG 변환 실패.
+    #[error("PNG로 바꾸지 못했습니다: {0}")]
+    Png(String),
     /// 파일 쓰기 실패.
     #[error("저장하지 못했습니다. 폴더의 쓰기 권한과 남은 공간을 확인하세요: {path}: {source}")]
     Io {
@@ -42,6 +45,87 @@ pub fn save_new(
     jpeg_quality: u8,
 ) -> Result<PathBuf, SaveError> {
     let bytes = encode(frame, format, jpeg_quality)?;
+    write_new(dir, stem, format, |out| Ok(out.write_all(&bytes)))
+}
+
+/// `rows`에서 읽은 BGRA 행들을 `width`×`height` 이미지의 새 파일로 저장한다.
+///
+/// PNG는 한 줄씩 바로 써서 긴 이미지도 메모리를 적게 쓴다. JPEG는 전체를 메모리에 올린다.
+/// 파일 이름 규칙과 덮어쓰지 않는 것은 [`save_new`]와 같다.
+pub fn save_rows_new(
+    rows: &mut impl Read,
+    size: (u32, u32),
+    dir: &Path,
+    stem: &str,
+    format: ImageFormat,
+    jpeg_quality: u8,
+) -> Result<PathBuf, SaveError> {
+    let (width, height) = size;
+    let mut row = vec![0; width as usize * 4];
+    let mut rgb = Vec::with_capacity(width as usize * 3);
+    match format {
+        ImageFormat::Png => write_new(dir, stem, format, |out| {
+            let mut encoder = png::Encoder::new(out, width, height);
+            encoder.set_color(png::ColorType::Rgb);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().map_err(png_error)?;
+            let mut stream = writer.stream_writer().map_err(png_error)?;
+            for _ in 0..height {
+                if let Err(e) = rows.read_exact(&mut row) {
+                    return Ok(Err(e));
+                }
+                rgb.clear();
+                push_rgb(&mut rgb, &row);
+                if let Err(e) = stream.write_all(&rgb) {
+                    return Ok(Err(e));
+                }
+            }
+            stream.finish().map_err(png_error)?;
+            Ok(Ok(()))
+        }),
+        ImageFormat::Jpeg => {
+            let mut pixels = Vec::new();
+            for _ in 0..height {
+                rows.read_exact(&mut row).map_err(|source| SaveError::Io {
+                    path: dir.to_owned(),
+                    source,
+                })?;
+                push_rgb(&mut pixels, &row);
+            }
+            let mut bytes = Vec::new();
+            JpegEncoder::new_with_quality(&mut bytes, jpeg_quality).write_image(
+                &pixels,
+                width,
+                height,
+                ExtendedColorType::Rgb8,
+            )?;
+            write_new(dir, stem, format, |out| Ok(out.write_all(&bytes)))
+        }
+    }
+}
+
+fn push_rgb(rgb: &mut Vec<u8>, bgra: &[u8]) {
+    rgb.extend(
+        bgra.as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| [p[2], p[1], p[0]]),
+    );
+}
+
+fn png_error(e: png::EncodingError) -> SaveError {
+    SaveError::Png(e.to_string())
+}
+
+/// 겹치지 않는 이름의 새 파일을 만들어 `write`로 내용을 쓴다. 실패하면 만든 파일을 지운다.
+///
+/// `write`의 바깥 오류는 형식 변환 실패, 안쪽 오류는 읽기·쓰기 실패다.
+fn write_new(
+    dir: &Path,
+    stem: &str,
+    format: ImageFormat,
+    write: impl FnOnce(&mut BufWriter<&File>) -> Result<io::Result<()>, SaveError>,
+) -> Result<PathBuf, SaveError> {
     let extension = match format {
         ImageFormat::Png => "png",
         ImageFormat::Jpeg => "jpg",
@@ -53,16 +137,24 @@ pub fn save_new(
     fs::create_dir_all(dir).map_err(|e| io_error(dir, e))?;
     for number in 1..=MAX_NUMBER {
         let path = dir.join(numbered_file_name(stem, number, extension));
-        let mut file = match OpenOptions::new().write(true).create_new(true).open(&path) {
+        let file = match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(io_error(&path, e)),
         };
-        if let Err(e) = file.write_all(&bytes).and_then(|()| file.sync_all()) {
+        let mut out = BufWriter::new(&file);
+        let written = write(&mut out).and_then(|result| {
+            result
+                .and_then(|()| out.flush())
+                .and_then(|()| file.sync_all())
+                .map_err(|e| io_error(&path, e))
+        });
+        drop(out);
+        if let Err(e) = written {
             drop(file);
             // 방금 만든 반쪽 파일만 지운다. 지우기에 실패해도 원래 원인을 알린다.
             let _ = fs::remove_file(&path);
-            return Err(io_error(&path, e));
+            return Err(e);
         }
         return Ok(path);
     }
@@ -169,6 +261,24 @@ mod tests {
         assert_eq!(bmp[18..22], 3i32.to_le_bytes());
         assert_eq!(bmp[22..26], (-2i32).to_le_bytes());
         assert_eq!(bmp[54..], data);
+    }
+
+    #[test]
+    fn rows_are_saved_like_a_frame_and_short_input_leaves_nothing() {
+        let dir = std::env::temp_dir().join(format!("KCapture-rows-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let data: Vec<u8> = (0..4 * 5u8).flat_map(|i| [i, i * 2, i * 3, 255]).collect();
+        for format in [ImageFormat::Png, ImageFormat::Jpeg] {
+            let path = save_rows_new(&mut data.as_slice(), (4, 5), &dir, "r", format, 90).unwrap();
+            assert_eq!(image::open(&path).unwrap().to_rgb8().dimensions(), (4, 5));
+        }
+        let png = image::open(dir.join("r.png")).unwrap().to_rgb8();
+        assert_eq!(png.get_pixel(3, 4).0, [57, 38, 19]);
+
+        let short = save_rows_new(&mut &data[..20], (4, 5), &dir, "s", ImageFormat::Png, 90);
+        assert!(short.is_err());
+        assert!(!dir.join("s.png").exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

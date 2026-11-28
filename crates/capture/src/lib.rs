@@ -9,13 +9,15 @@ mod macos;
 mod save;
 #[cfg(not(target_os = "macos"))]
 mod unsupported;
+mod watch;
 
 use kcapture_core::{CaptureTarget, Frame, MonitorInfo};
 
 pub use crop::{crop, thumbnail};
 pub use error::CaptureError;
 pub use load::{LoadError, image_size, load_image};
-pub use save::{SaveError, save_new, to_bmp};
+pub use save::{SaveError, save_new, save_rows_new, to_bmp};
+pub use watch::FrameSource;
 
 /// 화면 한 장을 찍는 공통 인터페이스.
 pub trait ScreenCapturer {
@@ -24,6 +26,11 @@ pub trait ScreenCapturer {
 
     /// 대상을 한 장 찍는다. 커서는 넣지 않고, 크기는 물리 픽셀 그대로다.
     fn grab(&self, target: &CaptureTarget) -> Result<Frame, CaptureError>;
+
+    /// 대상을 계속 찍는다. 화면이 바뀔 때마다 새 프레임을 준다.
+    ///
+    /// 커서와 이 프로그램의 창은 넣지 않는다. 돌려받은 값을 버리면 수집이 끝난다.
+    fn watch(&self, target: &CaptureTarget) -> Result<Box<dyn FrameSource>, CaptureError>;
 }
 
 /// 현재 OS의 화면 수집 구현을 돌려준다.

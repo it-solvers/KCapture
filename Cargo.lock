@@ -9,6 +9,7 @@ dependencies = [
  "KCapture-capture",
  "KCapture-core",
  "KCapture-platform",
+ "KCapture-scroll",
  "anyhow",
  "chrono",
  "serde",
@@ -30,6 +31,7 @@ dependencies = [
  "core-graphics",
  "image",
  "objc2-foundation",
+ "png",
  "screencapturekit",
  "thiserror 2.0.21",
 ]

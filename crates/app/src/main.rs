@@ -5,6 +5,7 @@ mod gui;
 mod library_window;
 mod notify;
 mod onboarding;
+mod scroll_session;
 mod select;
 mod settings_window;
 mod shot;

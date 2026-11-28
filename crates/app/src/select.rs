@@ -13,10 +13,12 @@ use kcapture_core::{CaptureTarget, Frame, MonitorInfo, Rect};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-use crate::cli::ShotOptions;
+use crate::cli::{ScrollOptions, ShotOptions};
 
 /// 화면이 이 시간 안에 준비되지 않으면 실패로 알리고 끝낸다.
 const READY_TIMEOUT: Duration = Duration::from_secs(10);
+/// 선택 화면이 사라진 뒤 화면을 받기 시작할 때까지 기다리는 시간.
+const CLOSE_WAIT: Duration = Duration::from_millis(300);
 
 /// 모니터 한 대의 정지 화면과 선택 상태.
 struct Screen {
@@ -75,6 +77,8 @@ pub struct Session {
     settings: Settings,
     options: ShotOptions,
     mode: StartMode,
+    /// 있으면 고른 영역을 저장하지 않고 스크롤 캡처를 시작한다.
+    scroll: Option<ScrollOptions>,
     ready: HashSet<String>,
     started: Instant,
 }
@@ -153,6 +157,8 @@ pub struct Init {
     monitors: Vec<MonitorView>,
     presets: Vec<(u32, u32)>,
     fixed_size: (u32, u32),
+    /// 스크롤 캡처할 영역을 고르는 중이다.
+    scroll: bool,
 }
 
 fn presets(settings: &Settings) -> Vec<(u32, u32)> {
@@ -193,6 +199,7 @@ pub fn init(window: WebviewWindow, selecting: State<'_, Selecting>) -> Result<In
             .filter(|_| session.screens.contains_key(window.label()))
             .ok_or("이 창의 화면 정보가 없습니다")?;
         Ok(Init {
+            scroll: session.scroll.is_some(),
             mode: session.mode,
             number,
             monitors,
@@ -409,9 +416,34 @@ pub fn confirm(
     window: WebviewWindow,
     selecting: State<'_, Selecting>,
 ) -> Result<(), String> {
+    if with_session(&selecting, |s| s.scroll.is_some())? {
+        let target = with_screen(&window, &selecting, |s| {
+            s.selector.rect().map(|rect| CaptureTarget::Region {
+                monitor: s.info.id,
+                rect,
+            })
+        })?
+        .ok_or("먼저 영역을 고르세요")?;
+        let options = end(&app).and_then(|s| s.scroll);
+        if let Some(options) = options {
+            start_scroll(app, target, options);
+        }
+        return Ok(());
+    }
     let frame =
         with_screen(&window, &selecting, |s| s.selected())?.map_err(|e| format!("{e:#}"))?;
     finish(&app, frame)
+}
+
+/// 선택 화면이 닫힌 뒤 따로 스크롤 캡처를 하고 프로그램을 끝낸다.
+fn start_scroll(app: AppHandle, target: CaptureTarget, options: ScrollOptions) {
+    std::thread::spawn(move || {
+        std::thread::sleep(CLOSE_WAIT);
+        match crate::scroll_session::record(&system_capturer(), &target, &options) {
+            Ok(()) => app.exit(0),
+            Err(e) => crate::gui::report_error(&app, &format!("{e:#}")),
+        }
+    });
 }
 
 /// 번호에 해당하는 모니터의 정지 화면 전체를 저장한다.
@@ -471,7 +503,12 @@ fn open_window(app: &AppHandle, label: &str, info: &MonitorInfo) -> tauri::Resul
 /// 모든 모니터를 먼저 찍은 뒤 영역 선택 화면을 연다. 이미 열려 있으면 아무것도 하지 않는다.
 ///
 /// 화면 조작 스레드가 아닌 곳에서 부른다.
-pub fn open(app: &AppHandle, options: ShotOptions, mode: StartMode) -> anyhow::Result<()> {
+pub fn open(
+    app: &AppHandle,
+    options: ShotOptions,
+    mode: StartMode,
+    scroll: Option<ScrollOptions>,
+) -> anyhow::Result<()> {
     let selecting = app.state::<Selecting>();
     if lock(&selecting.session).is_some() {
         return Ok(());
@@ -500,6 +537,7 @@ pub fn open(app: &AppHandle, options: ShotOptions, mode: StartMode) -> anyhow::R
             settings,
             options,
             mode,
+            scroll,
             ready: HashSet::new(),
             started,
         });

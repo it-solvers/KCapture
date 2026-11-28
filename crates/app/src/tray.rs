@@ -152,8 +152,8 @@ fn perform(app: &AppHandle, action: Action) {
 fn capture(app: &AppHandle, action: Action) -> anyhow::Result<()> {
     let options = ShotOptions::default();
     match action {
-        Action::Region => select::open(app, options, StartMode::Region),
-        Action::FixedSize => select::open(app, options, StartMode::Fixed),
+        Action::Region => select::open(app, options, StartMode::Region, None),
+        Action::FixedSize => select::open(app, options, StartMode::Fixed, None),
         Action::FullScreen => {
             let capturer = system_capturer();
             match capturer.monitors()?.as_slice() {
@@ -163,7 +163,7 @@ fn capture(app: &AppHandle, action: Action) -> anyhow::Result<()> {
                     notify::deliver(app, frame, settings, options);
                     Ok(())
                 }
-                _ => select::open(app, options, StartMode::Full),
+                _ => select::open(app, options, StartMode::Full, None),
             }
         }
         _ => Ok(()),

@@ -3,7 +3,7 @@
 use anyhow::Context;
 use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent, http};
 
-use crate::cli::ShotOptions;
+use crate::cli::{ScrollOptions, ShotOptions};
 use crate::select::{self, StartMode};
 use crate::{library_window, notify, onboarding, settings_window, tray};
 
@@ -14,6 +14,8 @@ pub enum Mode {
     Tray,
     /// 영역 선택을 한 번 하고 끝낸다(`select` 명령).
     Once(ShotOptions),
+    /// 영역을 고른 뒤 스크롤 캡처를 하고 끝낸다(`scroll` 명령).
+    Scroll(ScrollOptions),
 }
 
 /// 상태로 보관하는 실행 방식.
@@ -72,9 +74,19 @@ fn on_window_event(window: &Window, event: &WindowEvent) {
     }
 }
 
+/// 명령줄에서 쓰는 영역 선택을 연다.
+fn open_selector(app: &AppHandle, options: ShotOptions, scroll: Option<ScrollOptions>) {
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = select::open(&handle, options, StartMode::Region, scroll) {
+            report_error(&handle, &format!("{e:#}"));
+        }
+    });
+}
+
 /// 앱을 실행한다.
 pub fn run(mode: Mode) -> anyhow::Result<()> {
-    let once = matches!(mode, Mode::Once(_));
+    let once = !matches!(mode, Mode::Tray);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -131,13 +143,9 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
         .setup(move |app| {
             match mode {
                 Mode::Tray => tray::setup(app)?,
-                Mode::Once(options) => {
-                    let handle = app.handle().clone();
-                    std::thread::spawn(move || {
-                        if let Err(e) = select::open(&handle, options, StartMode::Region) {
-                            report_error(&handle, &format!("{e:#}"));
-                        }
-                    });
+                Mode::Once(options) => open_selector(app.handle(), options, None),
+                Mode::Scroll(options) => {
+                    open_selector(app.handle(), options.shot.clone(), Some(options));
                 }
             }
             Ok(())

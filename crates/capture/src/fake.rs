@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use kcapture_core::{CaptureTarget, Error, Frame, MonitorId, MonitorInfo, PixelFormat};
 
-use crate::{CaptureError, ScreenCapturer, crop};
+use crate::{CaptureError, FrameSource, ScreenCapturer, crop};
 
 /// 정해진 모니터 목록을 돌려주고 단색 화면을 찍는 가짜 구현.
 #[derive(Debug, Clone)]
@@ -31,7 +31,20 @@ impl FakeCapturer {
     }
 }
 
+/// 한 장을 한 번만 주고 그 뒤에는 변화가 없는 가짜 연속 수집.
+struct Still(Option<Frame>);
+
+impl FrameSource for Still {
+    fn next_frame(&mut self, _timeout: Duration) -> Result<Option<Frame>, CaptureError> {
+        Ok(self.0.take())
+    }
+}
+
 impl ScreenCapturer for FakeCapturer {
+    fn watch(&self, target: &CaptureTarget) -> Result<Box<dyn FrameSource>, CaptureError> {
+        Ok(Box::new(Still(Some(self.grab(target)?))))
+    }
+
     fn monitors(&self) -> Result<Vec<MonitorInfo>, CaptureError> {
         Ok(self.monitors.clone())
     }

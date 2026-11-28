@@ -12,7 +12,9 @@ use screencapturekit::cv::CVPixelBufferLockFlags;
 use screencapturekit::prelude::*;
 use screencapturekit::screenshot_manager::{CGImageExt, SCScreenshotManager};
 
-use crate::{CaptureError, ScreenCapturer, crop};
+use crate::{CaptureError, FrameSource, ScreenCapturer, crop};
+
+mod watch;
 
 /// macOS 13에서 첫 프레임을 기다리는 최대 시간.
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(5);
@@ -36,6 +38,15 @@ impl ScreenCapturer for MacCapturer {
             CaptureTarget::Region { monitor, rect } => crop(&grab_monitor(monitor)?, rect),
             CaptureTarget::Window { .. } => Err(Error::Unsupported("창 캡처").into()),
         }
+    }
+
+    fn watch(&self, target: &CaptureTarget) -> Result<Box<dyn FrameSource>, CaptureError> {
+        let (id, region) = match *target {
+            CaptureTarget::Monitor { id } => (id, None),
+            CaptureTarget::Region { monitor, rect } => (monitor, Some(rect)),
+            CaptureTarget::Window { .. } => return Err(Error::Unsupported("창 캡처").into()),
+        };
+        Ok(Box::new(watch::start(id, region)?))
     }
 }
 
