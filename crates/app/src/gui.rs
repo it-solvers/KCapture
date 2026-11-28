@@ -107,6 +107,7 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
             select::confirm_scroll,
             select::confirm_record,
             record_window::record_view,
+            record_window::record_region,
             record_window::record_drawn,
             record_window::record_command,
             record_window::record_cursor,

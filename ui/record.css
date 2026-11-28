@@ -1,12 +1,24 @@
-/* 영상 녹화 화면: 영역 바깥의 빨간 테두리, 카운트다운, 작은 조작 단추. */
+/* 영상 녹화 화면: 영역 바깥의 테두리(시작 전 파랑, 녹화 중 빨강), 카운트다운, 작은 조작 단추. */
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
 body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; }
 [hidden] { display: none !important; }
 .border #region { position: fixed; outline: 3px solid #ff5a5f; }
-.border #region.waiting { outline-style: dashed; }
+.border #region.waiting { outline: 3px dashed #4c8dff; }
 .border #region.paused { outline-color: #f59e0b; }
 /* 남은 수는 영상 가운데의 재생 단추를 가리지 않게 영역 위쪽에 둔다. */
 .border #count { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: 76px; height: 76px; display: flex; align-items: center; justify-content: center; border-radius: 38px; background: rgba(24, 24, 27, .85); border: 2px solid #fff; font-size: 42px; font-weight: 700; }
+/* 시작 전에 영역을 고치는 손잡이. 크기와 위치는 record_adjust.rs와 맞춘다. */
+.border .handle, .border .grip { display: none; position: absolute; z-index: 3; box-sizing: border-box; }
+.border #region.editable .handle { display: block; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 3px solid #4c8dff; border-radius: 4px; background: #fff; }
+.border #region.editable .grip { display: flex; align-items: center; justify-content: center; left: 50%; top: -28px; width: 76px; height: 22px; margin-left: -38px; border: 1px solid #fff; border-radius: 11px; background: #2563eb; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: move; }
+.border #region.editable.low .grip { top: 10px; }
+.border .handle.nw { left: 0; top: 0; cursor: nwse-resize; }
+.border .handle.ne { left: 100%; top: 0; cursor: nesw-resize; }
+.border .handle.w { left: 0; top: 50%; cursor: ew-resize; }
+.border .handle.e { left: 100%; top: 50%; cursor: ew-resize; }
+.border .handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
+.border .handle.s { left: 50%; top: 100%; cursor: ns-resize; }
+.border .handle.se { left: 100%; top: 100%; cursor: nwse-resize; }
 .bar { display: flex; align-items: center; justify-content: flex-end; }
 .row { display: flex; align-items: center; gap: 7px; margin: 5px; padding: 4px 5px 4px 12px; border-radius: 20px; background: #18181b; border: 1px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
 #dot { width: 10px; height: 10px; border-radius: 5px; background: #ff5a5f; }

@@ -42,6 +42,7 @@ mod mac {
 
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
+        fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
         fn CGEventSourceCounterForEventType(state: i32, event: u32) -> u32;
     }
 
@@ -228,6 +229,11 @@ mod mac {
         })
     }
 
+    pub fn button_down() -> bool {
+        // SAFETY: 값만 읽는 함수이며 인자는 정해진 상수다(0은 왼쪽 단추).
+        unsafe { CGEventSourceButtonState(SESSION, 0) }
+    }
+
     pub fn clicks() -> u32 {
         DOWN_EVENTS.iter().fold(0u32, |sum, &event| {
             // SAFETY: 값만 읽는 함수이며 인자는 정해진 상수다.
@@ -250,6 +256,12 @@ pub fn click_count() -> u32 {
     mac::clicks()
 }
 
+/// 지금 마우스 왼쪽 단추를 누르고 있는지 여부.
+#[cfg(target_os = "macos")]
+pub fn button_down() -> bool {
+    mac::button_down()
+}
+
 /// 다른 프로그램을 쓰는 중에도 마우스 커서를 숨기거나(`true`) 되돌린다. 성공하면 참이다.
 ///
 /// macOS의 공개되지 않은 기능을 쓰므로 OS가 바뀌면 안 될 수 있다.
@@ -268,6 +280,12 @@ pub fn set_cursor_hidden(_hidden: bool) -> bool {
 #[cfg(not(target_os = "macos"))]
 pub fn cursor_image(_scale: f64) -> Option<CursorImage> {
     None
+}
+
+/// 단추 상태. 이 운영체제에서는 아직 지원하지 않는다.
+#[cfg(not(target_os = "macos"))]
+pub fn button_down() -> bool {
+    false
 }
 
 /// 클릭 횟수. 이 운영체제에서는 아직 지원하지 않는다.

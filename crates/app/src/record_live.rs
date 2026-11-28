@@ -60,16 +60,20 @@ impl Drop for LiveCursor {
 }
 
 /// `window` 창에 커서를 보여 주기 시작한다. `region_at`은 영역 왼쪽 위의 화면 좌표다.
+/// `paused`가 참인 동안에는 그리지 않고 원래 커서를 보여 준다.
 pub fn start(
     app: &AppHandle,
     window: &'static str,
     info: MonitorInfo,
     rect: Rect,
     region_at: (f64, f64),
+    paused: Arc<AtomicBool>,
 ) -> LiveCursor {
     let stop = Arc::new(AtomicBool::new(false));
     let (app, done) = (app.clone(), Arc::clone(&stop));
-    let worker = thread::spawn(move || run(&app, window, &info, rect, region_at, &done));
+    let worker = thread::spawn(move || {
+        run(&app, window, &info, rect, region_at, &paused, &done);
+    });
     LiveCursor {
         stop,
         worker: Some(worker),
@@ -89,6 +93,7 @@ fn run(
     info: &MonitorInfo,
     rect: Rect,
     region_at: (f64, f64),
+    paused: &AtomicBool,
     stop: &AtomicBool,
 ) {
     let mut video = VideoSettings::default();
@@ -109,7 +114,10 @@ fn run(
             }
         }
         let pointer = source.as_mut().map(|s| s.sample()).unwrap_or_default();
-        let drawn = pointer.position.zip(pointer.cursor);
+        let drawn = pointer
+            .position
+            .zip(pointer.cursor)
+            .filter(|_| !paused.load(Ordering::SeqCst));
         let at = drawn.as_ref().map(|&((x, y), _)| {
             (
                 region_at.0 + f64::from(x) / info.scale,

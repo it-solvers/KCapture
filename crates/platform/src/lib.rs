@@ -11,7 +11,7 @@ mod shortcut;
 mod trash;
 
 pub use clipboard::{ClipboardError, copy_image};
-pub use cursor::{CursorImage, click_count, cursor_image, set_cursor_hidden};
+pub use cursor::{CursorImage, button_down, click_count, cursor_image, set_cursor_hidden};
 pub use open::{OpenError, open_file, reveal_file};
 pub use overlay::{place_below_menu_bar, raise_above_menu_bar, set_window_alpha};
 pub use permissions::{Permission, is_granted, open_permission_settings};

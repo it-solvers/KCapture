@@ -6,7 +6,13 @@
   <link rel="stylesheet" href="record.css">
 </head>
 <body class="border">
-  <div id="region" hidden><div id="count" role="status" hidden></div></div>
+  <div id="region" hidden>
+    <div id="count" role="status" hidden></div>
+    <div class="grip" data-d="move">✥ 이동</div>
+    <i class="handle nw" data-d="nw"></i><i class="handle ne" data-d="ne"></i>
+    <i class="handle w" data-d="w"></i><i class="handle e" data-d="e"></i>
+    <i class="handle sw" data-d="sw"></i><i class="handle s" data-d="s"></i><i class="handle se" data-d="se"></i>
+  </div>
   <canvas id="cursor" hidden></canvas>
   <script src="record-border.js"></script>
 </body>

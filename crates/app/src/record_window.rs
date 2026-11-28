@@ -1,8 +1,9 @@
 //! 영상 녹화 화면(F7): 시작 대기, 영역 바깥의 빨간 테두리, 작은 조작 단추, 커서 선택.
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -19,6 +20,7 @@ use tauri::{
 };
 
 use crate::overlay_window::{self, raise, region_in_view};
+use crate::record_adjust::{self, Region};
 use crate::record_live;
 use crate::record_pointer::ScreenPointer;
 use crate::record_safety::{self, Problem};
@@ -98,11 +100,16 @@ enum Message {
     Command(RecordCommand),
     /// 테두리가 화면에 그려졌다.
     Drawn,
+    /// 손잡이로 영역 고치기를 마쳤다.
+    Adjusted,
 }
 
 struct Active {
     messages: Sender<Message>,
     view: RecordView,
+    monitor: MonitorInfo,
+    /// 녹화할 영역(모니터의 물리 픽셀). 시작하기 전까지 고칠 수 있다.
+    rect: Rect,
     /// 저장한 뒤 프로그램을 끝낸다.
     quit: bool,
     /// 영상 저장이 끝나면 알릴 곳.
@@ -246,6 +253,8 @@ pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, selectors: Vec<Stri
         *active = Some(Active {
             messages,
             view,
+            monitor: info,
+            rect,
             quit: false,
             saved: None,
         });
@@ -259,7 +268,7 @@ pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, selectors: Vec<Stri
             overlay_window::swap(&app, selectors.clone(), [BORDER, BAR]);
         }
         select::close_windows(&app, &selectors);
-        let result = opened.and_then(|()| record(&app, &info, rect, view, &receiver));
+        let result = opened.and_then(|()| record(&app, &info, &receiver));
         let quit = close(&app);
         if let Err(e) = &result {
             gui::report_error(&app, &format!("{e:#}"));
@@ -278,7 +287,7 @@ fn wait_drawn(messages: &Receiver<Message>) {
         // 그려지기 전의 다른 요청은 받지 않는다.
         match messages.recv_timeout(left) {
             Ok(Message::Drawn) => return,
-            Ok(Message::Command(_)) => {}
+            Ok(Message::Command(_) | Message::Adjusted) => {}
             Err(_) => break,
         }
     }
@@ -351,11 +360,12 @@ fn publish(app: &AppHandle, progress: Progress) {
 /// 시작 요청을 기다린다. 취소하면 거짓이다.
 ///
 /// 보던 프로그램을 조작할 수 있도록 이때는 녹화 단축키 말고는 키를 가져가지 않는다.
-fn wait_for_start(messages: &Receiver<Message>) -> bool {
+fn wait_for_start(messages: &Receiver<Message>, mut adjusted: impl FnMut()) -> bool {
     loop {
         match messages.recv() {
             Ok(Message::Command(RecordCommand::Start | RecordCommand::Toggle)) => return true,
             Ok(Message::Command(RecordCommand::Stop)) | Err(_) => return false,
+            Ok(Message::Adjusted) => adjusted(),
             Ok(
                 Message::Command(RecordCommand::Pause | RecordCommand::Discard) | Message::Drawn,
             ) => {}
@@ -412,21 +422,64 @@ fn options(settings: &Settings, ffmpeg: PathBuf) -> anyhow::Result<Options> {
     })
 }
 
-fn record(
-    app: &AppHandle,
-    info: &MonitorInfo,
-    rect: Rect,
-    view: RecordView,
-    messages: &Receiver<Message>,
-) -> anyhow::Result<()> {
+/// 지금 녹화할 영역과 화면에 보여 줄 값.
+fn selected(app: &AppHandle) -> anyhow::Result<(Rect, RecordView)> {
+    lock(&app.state::<Recording>().0)
+        .as_ref()
+        .map(|a| (a.rect, a.view))
+        .context("녹화 중이 아닙니다")
+}
+
+/// 시작을 기다리는 동안의 영역. 그 밖의 단계에서는 `None`이다.
+fn waiting_region(app: &AppHandle) -> Option<Region> {
+    lock(&app.state::<Recording>().0)
+        .as_ref()
+        .filter(|a| a.view.progress.phase == Phase::Waiting)
+        .map(|a| a.view.region)
+}
+
+/// 손잡이보다 위에 있어야 하는 창이 그 지점을 쓰는지 여부.
+fn covered(app: &AppHandle, info: &MonitorInfo, point: (f64, f64)) -> bool {
+    // 커서를 고르는 동안에는 영역을 고치지 않는다.
+    app.get_webview_window(CURSOR).is_some()
+        || waiting_region(app).is_some_and(|region| {
+            let (left, top) = bar_position(region, info.logical_size());
+            record_adjust::contains((left, top, BAR_SIZE.0, BAR_SIZE.1), point)
+        })
+}
+
+fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> anyhow::Result<()> {
     // 시작 단추를 누른 뒤에 실패를 알리지 않도록 먼저 확인한다.
     let ffmpeg = find_ffmpeg()?;
+    let (rect, view) = selected(app)?;
     let mut progress = view.progress;
     publish(app, progress);
     // 준비하는 동안부터 영상에 들어갈 커서를 화면에 보여 준다. 함수가 끝나면 되돌린다.
-    let region_at = (view.region.0, view.region.1);
-    let _live = record_live::start(app, BORDER, *info, rect, region_at);
-    if !wait_for_start(messages) {
+    // 손잡이를 잡는 동안에는 원래 커서를 보여 준다.
+    let holding = Arc::new(AtomicBool::new(false));
+    let show_cursor = |rect: Rect, region: Region| {
+        let at = (region.0, region.1);
+        record_live::start(app, BORDER, *info, rect, at, Arc::clone(&holding))
+    };
+    let mut live = Some(show_cursor(rect, view.region));
+    let on_screen = *info;
+    let adjuster = record_adjust::start(
+        app,
+        BORDER,
+        info.origin,
+        Arc::clone(&holding),
+        waiting_region,
+        move |app, point| covered(app, &on_screen, point),
+    );
+    let started = wait_for_start(messages, || {
+        if let Ok((rect, view)) = selected(app) {
+            // 앞의 표시가 원래 커서를 되돌린 다음 새 영역으로 다시 시작한다.
+            drop(live.take());
+            live = Some(show_cursor(rect, view.region));
+        }
+    });
+    drop(adjuster);
+    if !started {
         println!("녹화를 취소했습니다");
         return Ok(());
     }
@@ -434,6 +487,7 @@ fn record(
         // 이미 닫히는 중이면 실패해도 된다.
         let _ = window.destroy();
     }
+    let (rect, _) = selected(app)?;
     // 기다리는 동안 바꾼 커서 설정까지 읽는다.
     let settings = Settings::load(&default_config_path()?)?;
     let options = options(&settings, ffmpeg)?;
@@ -499,7 +553,7 @@ fn record(
                     recorder.resume();
                 }
             }
-            Ok(Message::Command(RecordCommand::Start) | Message::Drawn)
+            Ok(Message::Command(RecordCommand::Start) | Message::Drawn | Message::Adjusted)
             | Err(RecvTimeoutError::Timeout) => {}
         }
         next.seconds = recorder.status().elapsed.as_secs();
@@ -660,6 +714,34 @@ pub fn record_drawn(recording: State<'_, Recording>) {
         // 이미 기다리기를 끝냈으면 받는 쪽이 없어도 된다.
         let _ = active.messages.send(Message::Drawn);
     }
+}
+
+/// 손잡이로 고친 영역을 받아 단추를 따라 옮기고, 맞춘 영역을 돌려준다. `done`은 끌기를
+/// 마쳤는지 알린다. 시작을 기다리는 동안에만 바뀐다.
+#[tauri::command]
+pub fn record_region(app: AppHandle, region: Region, done: bool) -> Result<Region, String> {
+    let (fitted, info) = {
+        let state = app.state::<Recording>();
+        let mut active = lock(&state.0);
+        let active = active
+            .as_mut()
+            .filter(|a| a.view.progress.phase == Phase::Waiting)
+            .ok_or("지금은 영역을 바꿀 수 없습니다")?;
+        let info = active.monitor;
+        active.rect = record_adjust::image_rect(&info, region);
+        active.view.region = region_in_view(&info, active.rect);
+        if done {
+            // 이미 기다리기를 끝냈으면 받는 쪽이 없어도 된다.
+            let _ = active.messages.send(Message::Adjusted);
+        }
+        (active.view.region, info)
+    };
+    if let Some(bar) = app.get_webview_window(BAR) {
+        let (left, top) = bar_position(fitted, info.logical_size());
+        let at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
+        bar.set_position(at).map_err(|e| e.to_string())?;
+    }
+    Ok(fitted)
 }
 
 /// 테두리와 단추가 처음 그릴 값.
