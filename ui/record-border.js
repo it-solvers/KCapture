@@ -7,10 +7,12 @@ const appWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
 const region = document.getElementById('region');
 
 const count = document.getElementById('count');
+const notice = document.getElementById('notice');
 
 function render(progress) {
   count.hidden = progress.phase !== 'countdown';
   count.textContent = progress.count;
+  notice.hidden = count.hidden;
   // 시작 전에는 점선으로 아직 녹화하지 않음을 알린다.
   region.classList.toggle('waiting', ['waiting', 'countdown'].includes(progress.phase));
   region.classList.toggle('editable', progress.phase === 'waiting');
