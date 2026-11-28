@@ -547,6 +547,8 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
     let mut watch = record_safety::Watch::new(info.id.0, temp.clone());
     // 녹화하는 동안에는 OS가 끝내기 전에 먼저 묻게 한다. 끝나면 되돌린다.
     let _guard = QuitGuard::new(app);
+    // 자리를 비워도 녹화가 끊기지 않게, 저장을 마칠 때까지 잠자기와 화면 꺼짐을 막는다.
+    let _awake = kcapture_platform::KeepAwake::new("K캡처 화면 녹화");
     let mut discard = false;
     // 이미 알린 끊김과, 답을 기다리는 질문.
     let mut told = Lost::default();

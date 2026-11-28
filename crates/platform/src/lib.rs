@@ -6,6 +6,7 @@ mod open;
 mod overlay;
 mod permissions;
 mod pointer;
+mod power;
 mod safety;
 mod shortcut;
 mod trash;
@@ -16,6 +17,7 @@ pub use open::{OpenError, open_file, reveal_file};
 pub use overlay::{place_below_menu_bar, raise_above_menu_bar, set_window_alpha};
 pub use permissions::{Permission, is_granted, open_permission_settings};
 pub use pointer::{InputError, pointer_position, scroll_down, warp_pointer};
+pub use power::KeepAwake;
 pub use safety::{
     DisplayState, ask, display_state, free_space, guard_quit, is_asking, screen_unavailable,
     set_sudden_termination,
