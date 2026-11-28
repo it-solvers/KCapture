@@ -21,6 +21,7 @@ use tauri::{
 use crate::overlay_window::{self, raise, region_in_view};
 use crate::record_live;
 use crate::record_pointer::ScreenPointer;
+use crate::record_safety::{self, Problem};
 use crate::shot::{self, Stored};
 use crate::{gui, library_window, notify, select, tray};
 
@@ -34,6 +35,8 @@ const BAR_SIZE: (f64, f64) = (240.0, 56.0);
 const CURSOR_SIZE: (f64, f64) = (340.0, 300.0);
 /// 영역과 단추 사이.
 const GAP: f64 = 8.0;
+/// 끄기 전에 영상 저장을 기다리는 최대 시간.
+const SAVE_WAIT: Duration = Duration::from_secs(120);
 /// 테두리 창의 높이. 펼쳐진 메뉴보다 위다.
 const TOP_LAYER: u8 = 200;
 /// 화면이 그려지기를 기다리는 최대 시간.
@@ -54,6 +57,8 @@ pub enum RecordCommand {
     Stop,
     /// 녹화 단축키. 시작 전이면 시작하고, 녹화 중이면 끝낸다.
     Toggle,
+    /// 저장하지 않고 끝낸다. 종료 질문에서만 쓴다.
+    Discard,
 }
 
 /// 녹화 단계.
@@ -100,6 +105,8 @@ struct Active {
     view: RecordView,
     /// 저장한 뒤 프로그램을 끝낸다.
     quit: bool,
+    /// 영상 저장이 끝나면 알릴 곳.
+    saved: Option<Sender<()>>,
 }
 
 /// 진행 중인 녹화. 없으면 `None`.
@@ -139,6 +146,65 @@ pub fn stop_and_quit(app: &AppHandle) {
     send(app, RecordCommand::Stop);
 }
 
+/// 시:분:초가 아닌 "몇 분 몇 초" 표시.
+fn spoken(seconds: u64) -> String {
+    let (minutes, seconds) = (seconds / 60, seconds % 60);
+    if minutes > 0 {
+        format!("{minutes}분 {seconds}초")
+    } else {
+        format!("{seconds}초")
+    }
+}
+
+/// 메뉴의 종료. 녹화 중이면 어떻게 끝낼지 묻는다. 메인 스레드에서 부른다.
+pub fn request_quit(app: &AppHandle) {
+    let Some(progress) = progress(app).filter(|p| p.phase == Phase::Recording) else {
+        stop_and_quit(app);
+        return;
+    };
+    let message = format!(
+        "지금 종료하면 {} 분량이 사라질 수 있습니다. 저장하고 종료하면 지금까지의 영상이 보관됩니다.",
+        spoken(progress.seconds)
+    );
+    let buttons = ["저장하고 종료", "계속 녹화", "저장하지 않고 종료"];
+    match kcapture_platform::ask("녹화 중입니다. 끝낼까요?", &message, &buttons) {
+        Some(1) => {}
+        Some(2) => {
+            if let Some(active) = lock(&app.state::<Recording>().0).as_mut() {
+                active.quit = true;
+            }
+            send(app, RecordCommand::Discard);
+        }
+        // 질문할 수 없으면 영상을 지키는 쪽으로 한다.
+        _ => stop_and_quit(app),
+    }
+}
+
+/// 컴퓨터 끄기·로그아웃처럼 OS가 끝내려 할 때 묻는다. 끝내도 되면 참이며, 그때는 녹화를
+/// 저장한 뒤에 돌아온다. 메인 스레드에서 부른다.
+pub fn allow_system_quit(app: &AppHandle) -> bool {
+    let Some(progress) = progress(app).filter(|p| p.phase == Phase::Recording) else {
+        return true;
+    };
+    let message = format!(
+        "지금 끄면 녹화가 중단됩니다. 중단해도 지금까지 녹화한 {} 분량은 저장합니다.",
+        spoken(progress.seconds)
+    );
+    let buttons = ["녹화 중단하고 끄기", "취소(계속 녹화)"];
+    if kcapture_platform::ask("녹화 중입니다. 컴퓨터를 끌까요?", &message, &buttons) == Some(1)
+    {
+        return false;
+    }
+    let (saved, wait) = channel();
+    if let Some(active) = lock(&app.state::<Recording>().0).as_mut() {
+        active.saved = Some(saved);
+    }
+    send(app, RecordCommand::Stop);
+    // 저장이 끝나거나 녹화 작업이 사라지면 돌아온다.
+    let _ = wait.recv_timeout(SAVE_WAIT);
+    true
+}
+
 /// 단추를 놓을 위치. 영상에 찍히지 않지만 화면을 덜 가리도록 영역 바깥 오른쪽 아래에 두고,
 /// 자리가 없으면 위, 그래도 없으면 안쪽 아래에 둔다.
 fn bar_position(region: (f64, f64, f64, f64), screen: (f64, f64)) -> (f64, f64) {
@@ -174,6 +240,7 @@ pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, selectors: Vec<Stri
             messages,
             view,
             quit: false,
+            saved: None,
         });
     }
     let app = app.clone();
@@ -282,7 +349,9 @@ fn wait_for_start(messages: &Receiver<Message>) -> bool {
         match messages.recv() {
             Ok(Message::Command(RecordCommand::Start | RecordCommand::Toggle)) => return true,
             Ok(Message::Command(RecordCommand::Stop)) | Err(_) => return false,
-            Ok(Message::Command(RecordCommand::Pause) | Message::Drawn) => {}
+            Ok(
+                Message::Command(RecordCommand::Pause | RecordCommand::Discard) | Message::Drawn,
+            ) => {}
         }
     }
 }
@@ -365,6 +434,13 @@ fn record(
         monitor: info.id,
         rect,
     };
+    if let Some(shortage) = options
+        .output
+        .parent()
+        .and_then(record_safety::not_enough_to_start)
+    {
+        anyhow::bail!(shortage);
+    }
     // 수를 세는 동안 화면 수집을 준비해, 0이 되면 바로 녹화한다.
     let source = system_capturer().watch_at(&target, options.fps)?;
     let overlay = ScreenPointer::new(info, rect, &settings.video).map(|pointer| Overlay {
@@ -375,15 +451,37 @@ fn record(
         println!("녹화를 취소했습니다");
         return Ok(());
     }
+    let temp = options.temp.clone();
     let recorder = Recorder::start(source, options, overlay)?;
+    let mut watch = record_safety::Watch::new(info.id.0, temp);
+    // 녹화하는 동안에는 OS가 묻지 않고 끝내지 못하게 한다. 끝나면 되돌린다.
+    let _guard = NoSuddenQuit::new();
+    let mut discard = false;
     progress.phase = Phase::Recording;
     progress.count = 0;
     publish(app, progress);
     while !recorder.is_finished() {
         let mut next = progress;
+        match watch.check() {
+            Some(Problem::Stop(reason)) => {
+                recorder.interrupt(reason);
+                break;
+            }
+            Some(Problem::Pause(reason)) if !next.paused => {
+                next.paused = true;
+                recorder.pause();
+                let message = format!("{reason}. 이어서 녹화하려면 일시정지 단축키를 누르세요.");
+                notify::show_message(app, "녹화를 일시정지했습니다", &message);
+            }
+            Some(Problem::Pause(_)) | None => {}
+        }
         match messages.recv_timeout(POLL) {
             Ok(Message::Command(RecordCommand::Stop | RecordCommand::Toggle))
             | Err(RecvTimeoutError::Disconnected) => {
+                break;
+            }
+            Ok(Message::Command(RecordCommand::Discard)) => {
+                discard = true;
                 break;
             }
             Ok(Message::Command(RecordCommand::Pause)) => {
@@ -406,8 +504,36 @@ fn record(
     progress.phase = Phase::Saving;
     publish(app, progress);
     let outcome = recorder.stop()?;
+    if let Some(saved) = lock(&app.state::<Recording>().0)
+        .as_mut()
+        .and_then(|a| a.saved.take())
+    {
+        // 기다리기를 끝냈으면 받는 쪽이 없어도 된다.
+        let _ = saved.send(());
+    }
+    if discard {
+        std::fs::remove_file(&outcome.path)?;
+        println!("저장하지 않고 끝냈습니다");
+        return Ok(());
+    }
     report(app, &settings, &outcome);
     Ok(())
+}
+
+/// 살아 있는 동안 OS의 즉시 종료를 막는다.
+struct NoSuddenQuit;
+
+impl NoSuddenQuit {
+    fn new() -> Self {
+        kcapture_platform::set_sudden_termination(false);
+        Self
+    }
+}
+
+impl Drop for NoSuddenQuit {
+    fn drop(&mut self) {
+        kcapture_platform::set_sudden_termination(true);
+    }
 }
 
 /// 저장 결과를 알린다.

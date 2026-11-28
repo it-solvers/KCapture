@@ -18,7 +18,9 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use crate::cli::ShotOptions;
 use crate::record_window::{self, Phase, RecordCommand};
 use crate::select::{self, Purpose, StartMode};
-use crate::{gui, library_window, notify, onboarding, scroll_window, settings_window};
+use crate::{
+    gui, library_window, notify, onboarding, record_recovery, scroll_window, settings_window,
+};
 
 /// 메뉴나 알림 창이 사라진 뒤에 화면을 찍도록 기다리는 시간.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -82,6 +84,8 @@ const HIDDEN_KEYS: [(Action, &str); 1] = [(Action::Pause, "녹화 일시정지·
 
 /// 녹화를 시작하기 전의 취소 메뉴.
 const CANCEL_ID: &str = "cancel-record";
+/// 앱이 켜진 뒤 남은 녹화를 묻기까지 기다리는 시간.
+const RECOVERY_DELAY: Duration = Duration::from_secs(2);
 /// 메뉴에 보여 주는 최근 파일 수.
 const RECENT: usize = 2;
 const RECENT_PREFIX: &str = "recent:";
@@ -121,7 +125,7 @@ fn perform(app: &AppHandle, action: Action) {
     if action == Action::Quit {
         // 녹화 중이면 저장한 뒤에 끝낸다.
         if record_window::is_active(app) {
-            record_window::stop_and_quit(app);
+            record_window::request_quit(app);
         } else {
             app.exit(0);
         }
@@ -281,12 +285,7 @@ fn build_recording_menu(
         Some(&keys.open_library),
     )?)?;
     menu.append(&item("settings", "설정…", true, Some("CmdOrCtrl+,"))?)?;
-    let quit = if waiting {
-        "K캡처 종료"
-    } else {
-        "녹화 저장 후 K캡처 종료"
-    };
-    menu.append(&item("quit", quit, true, None)?)?;
+    menu.append(&item("quit", "K캡처 종료", true, None)?)?;
     Ok((
         menu,
         RecordingMenu {
@@ -520,6 +519,17 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
         );
         notify::show_message(&handle, "일부 단축키를 등록하지 못했습니다", &message);
     }
+    // 컴퓨터를 끄거나 로그아웃할 때 녹화 중이면 먼저 묻는다.
+    let asked = handle.clone();
+    if !kcapture_platform::guard_quit(Box::new(move || record_window::allow_system_quit(&asked))) {
+        eprintln!("종료 확인을 준비하지 못했습니다");
+    }
+    // 지난번에 끝내지 못한 녹화가 있으면 되살릴지 묻는다.
+    let recovering = handle.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(RECOVERY_DELAY);
+        record_recovery::offer(&recovering);
+    });
     println!("K캡처가 메뉴 막대에서 실행 중입니다");
     Ok(())
 }

@@ -55,6 +55,7 @@ dependencies = [
  "block2",
  "core-graphics",
  "foreign-types-shared",
+ "libc",
  "objc2",
  "thiserror 2.0.21",
  "trash",

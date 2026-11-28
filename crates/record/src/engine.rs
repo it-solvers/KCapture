@@ -72,11 +72,12 @@ pub struct Outcome {
     pub interrupted: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 enum Control {
     Pause,
     Resume,
     Stop,
+    Interrupt(String),
 }
 
 /// 수집 쪽이 바꾸고 인코딩 쪽이 가져가는 자리.
@@ -176,6 +177,11 @@ impl Recorder {
         let _ = self.control.send(Control::Resume);
     }
 
+    /// 문제가 생겨 멈춘다. [`Recorder::stop`]의 결과에 `reason`이 담기며 그때까지를 저장한다.
+    pub fn interrupt(&self, reason: String) {
+        let _ = self.control.send(Control::Interrupt(reason));
+    }
+
     /// 지금 상태.
     pub fn status(&self) -> Status {
         *lock(&self.status)
@@ -266,6 +272,7 @@ fn encode(
     let mut pacer = Pacer::new(options.fps, Instant::now());
     let mut count = Status::default();
     let mut stopping = false;
+    let mut interrupted = None;
     let failure = loop {
         let error = pictures.update();
         let due = pacer.take(Instant::now());
@@ -279,7 +286,7 @@ fn encode(
         count.paused = pacer.is_paused();
         *lock(status) = count;
         if error.is_some() || stopping {
-            break error;
+            break error.or(interrupted);
         }
         let wait = if pacer.is_paused() {
             PAUSED_WAIT
@@ -298,6 +305,10 @@ fn encode(
             }
             // 끝내기 직전까지의 장면을 한 번 더 넣고 끝낸다.
             Ok(Control::Stop) | Err(RecvTimeoutError::Disconnected) => stopping = true,
+            Ok(Control::Interrupt(reason)) => {
+                interrupted = Some(reason);
+                stopping = true;
+            }
             Err(RecvTimeoutError::Timeout) => {}
         }
     };

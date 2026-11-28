@@ -182,3 +182,16 @@ fn never_overwrites_an_existing_file() {
     assert!(matches!(result, Err(RecordError::AlreadyExists(_))));
     assert_eq!(fs::read_to_string(&options.output).unwrap(), "keep");
 }
+
+#[test]
+fn interruption_saves_and_keeps_the_reason() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let folder = Folder::new("interrupt");
+    let recorder =
+        Recorder::start(Still::boxed(64, 48, None), folder.options(&ffmpeg), None).unwrap();
+    thread::sleep(Duration::from_millis(500));
+    recorder.interrupt("저장 공간 부족 시험".to_owned());
+    let outcome = recorder.stop().unwrap();
+    assert_eq!(outcome.interrupted.as_deref(), Some("저장 공간 부족 시험"));
+    assert!(probe(&ffmpeg, &outcome.path).2 >= 5);
+}
