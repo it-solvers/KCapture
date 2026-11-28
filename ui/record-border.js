@@ -43,9 +43,8 @@ function place(next) {
   const [x, y, w, h] = area;
   Object.assign(region.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
   region.classList.toggle('low', y < GRIP_ABOVE);
-  // 카운트다운 원의 크기와 안내의 너비는 영역에 맞춘다.
+  // 안내의 너비는 영역에 맞춘다.
   leader.style.setProperty('--text', `${Math.max(Math.min(w - 24, 520), 260)}px`);
-  leader.style.setProperty('--dial', `${Math.round(Math.min(Math.max(Math.min(w * 0.25, h * 0.4), 84), 140))}px`);
 }
 
 // 끈 거리만큼 바꾼 영역. 화면을 벗어나지 않고 너무 작아지지 않게 한다.
