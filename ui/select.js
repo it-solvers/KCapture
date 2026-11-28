@@ -232,6 +232,13 @@ document.addEventListener('keydown', (event) => {
 });
 
 $('shot').addEventListener('click', confirmSelection);
+$('scroll').addEventListener('click', () => {
+  if (!state.rect) {
+    showMessage('먼저 영역을 고르세요');
+    return;
+  }
+  save('confirm_scroll');
+});
 $('width').addEventListener('input', useFixed);
 $('height').addEventListener('input', useFixed);
 $('save-preset').addEventListener('click', () => {
@@ -250,6 +257,7 @@ async function start() {
   const mine = info.monitors.find((m) => m.number === info.number);
   image = { w: mine.width, h: mine.height };
   drawPresets(info.presets);
+  $('scroll').hidden = info.scroll;
   if (info.scroll) {
     // 영역을 정한 뒤 저장하지 않고 스크롤 캡처를 시작한다.
     $('shot').textContent = '스크롤 캡처 시작';

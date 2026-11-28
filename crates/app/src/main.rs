@@ -6,6 +6,7 @@ mod library_window;
 mod notify;
 mod onboarding;
 mod scroll_session;
+mod scroll_window;
 mod select;
 mod settings_window;
 mod shot;

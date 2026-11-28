@@ -84,6 +84,12 @@ pub fn deliver(app: &AppHandle, frame: Frame, settings: Settings, options: ShotO
 }
 
 fn show_toast(app: &AppHandle, stored: Stored, frame: &Frame) {
+    let size = (frame.width(), frame.height());
+    announce(app, stored, size, thumbnail(frame, (144, 96)).ok());
+}
+
+/// 저장 완료 알림을 띄운다. 큰 이미지는 작은 그림 없이 띄울 수 있다.
+pub fn announce(app: &AppHandle, stored: Stored, size: (u32, u32), picture: Option<Frame>) {
     close_toasts(app);
     let notices = app.state::<Notices>();
     let label = next_label(&notices, "toast");
@@ -91,8 +97,8 @@ fn show_toast(app: &AppHandle, stored: Stored, frame: &Frame) {
         label.clone(),
         Toast {
             stored,
-            size: (frame.width(), frame.height()),
-            thumbnail: thumbnail(frame, (144, 96)).ok(),
+            size,
+            thumbnail: picture,
         },
     );
     // 주 모니터의 오른쪽 위에 띄운다.

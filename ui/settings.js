@@ -108,7 +108,7 @@ function keysTab() {
       }),
       el('button', { type: 'button', className: 'btn', textContent: '변경', onclick: () => startCapture(key.target) }));
   });
-  return [...rows, el('div', { className: 'foot', textContent: '변경을 누른 뒤 원하는 키 조합을 누르면 바뀝니다. 기본값은 제안입니다. 스크롤 캡처, 영상 녹화, 캡처 목록 단축키는 해당 기능이 추가되면 동작합니다.' })];
+  return [...rows, el('div', { className: 'foot', textContent: '변경을 누른 뒤 원하는 키 조합을 누르면 바뀝니다. 기본값은 제안입니다. 영상 녹화 단축키는 해당 기능이 추가되면 동작합니다.' })];
 }
 
 function videoTab({ video }) {

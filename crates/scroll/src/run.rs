@@ -32,6 +32,8 @@ pub enum Control {
     Finish,
     /// 버린다.
     Cancel,
+    /// 최대 높이를 바꾸고 계속한다.
+    SetMaxHeight(u32),
 }
 
 /// 끝난 결과.
@@ -57,10 +59,19 @@ pub enum RunError<E: std::error::Error + 'static> {
     NoFirstFrame,
 }
 
+/// 받은 화면 하나.
+#[derive(Debug)]
+pub struct Shot {
+    /// 화면.
+    pub frame: Frame,
+    /// 스크롤하는 중에 받았으면 참. 거짓이면 제자리 갱신에만 쓴다.
+    pub scrolling: bool,
+}
+
 /// `next`에서 화면을 받아 이어 붙인다. 화면을 받을 때와 기다리다 시간이 지날 때마다
 /// `control`에게 진행을 알리고 다음 할 일을 묻는다. 첫 화면은 `first_timeout`까지 기다린다.
 pub fn run<W: Write, E: std::error::Error + 'static>(
-    mut next: impl FnMut(Duration) -> Result<Option<Frame>, E>,
+    mut next: impl FnMut(Duration) -> Result<Option<Shot>, E>,
     options: Options,
     output: W,
     first_timeout: Duration,
@@ -69,12 +80,22 @@ pub fn run<W: Write, E: std::error::Error + 'static>(
     let first = next(first_timeout)
         .map_err(RunError::Source)?
         .ok_or(RunError::NoFirstFrame)?;
-    let mut stitcher = Stitcher::new(first, options, output)?;
+    let mut stitcher = Stitcher::new(first.frame, options, output)?;
     let started = Instant::now();
     let mut appended_at: Option<Instant> = None;
     loop {
         let outcome = match next(WAIT).map_err(RunError::Source)? {
-            Some(frame) => Some(stitcher.push(frame)?),
+            Some(Shot {
+                frame,
+                scrolling: true,
+            }) => Some(stitcher.push(frame)?),
+            Some(Shot {
+                frame,
+                scrolling: false,
+            }) => {
+                stitcher.refresh(frame)?;
+                None
+            }
             None => None,
         };
         if matches!(
@@ -93,6 +114,7 @@ pub fn run<W: Write, E: std::error::Error + 'static>(
             Control::Continue => {}
             Control::Finish => return Ok(End::Done(stitcher.finish()?)),
             Control::Cancel => return Ok(End::Cancelled),
+            Control::SetMaxHeight(max_height) => stitcher.set_max_height(max_height),
         }
     }
 }
@@ -124,16 +146,29 @@ mod tests {
     #[test]
     fn finishes_when_asked_and_can_cancel() {
         for cancel in [false, true] {
-            let mut frames = vec![screen(0), screen(40), screen(90)].into_iter();
+            // 스크롤 중이 아닐 때 받은 움직인 화면(150)은 붙이지 않는다.
+            let mut frames = [(0, true), (40, true), (90, true), (150, false)]
+                .map(|(offset, scrolling)| Shot {
+                    frame: screen(offset),
+                    scrolling,
+                })
+                .into_iter()
+                .enumerate();
             let end = run(
-                |_| Ok::<_, Infallible>(frames.next()),
+                |_| Ok::<_, Infallible>(frames.next().map(|(_, shot)| shot)),
                 options(),
                 Vec::new(),
                 Duration::ZERO,
-                |status| match status.outcome {
-                    Some(_) => Control::Continue,
-                    None if cancel => Control::Cancel,
-                    None => Control::Finish,
+                {
+                    let mut calls = 0;
+                    move |_: &Status| {
+                        calls += 1;
+                        match calls {
+                            1..=3 => Control::Continue,
+                            _ if cancel => Control::Cancel,
+                            _ => Control::Finish,
+                        }
+                    }
                 },
             )
             .unwrap();

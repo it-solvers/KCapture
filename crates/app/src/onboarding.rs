@@ -80,7 +80,7 @@ fn build_tour(app: &AppHandle) -> tauri::Result<()> {
         #[cfg(target_os = "macos")]
         if let Ok(pointer) = target.ns_window() {
             // SAFETY: 방금 만든 창의 NSWindow이며 메인 스레드에서 실행 중이다.
-            unsafe { kcapture_platform::raise_above_menu_bar(pointer) };
+            unsafe { kcapture_platform::raise_above_menu_bar(pointer, 0) };
         }
         // 위치는 창 높이를 올린 뒤에 다시 맞춘다.
         let _ = target.set_position(tauri::LogicalPosition::new(0.0, 0.0));

@@ -4,6 +4,7 @@ mod clipboard;
 mod open;
 mod overlay;
 mod permissions;
+mod pointer;
 mod shortcut;
 mod trash;
 
@@ -11,5 +12,6 @@ pub use clipboard::{ClipboardError, copy_image};
 pub use open::{OpenError, open_file, reveal_file};
 pub use overlay::raise_above_menu_bar;
 pub use permissions::{Permission, is_granted, open_permission_settings};
+pub use pointer::{InputError, pointer_position, scroll_down, warp_pointer};
 pub use shortcut::{is_system_capture_shortcut, shortcut_label};
 pub use trash::{TrashError, move_to_trash};

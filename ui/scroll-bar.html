@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>K캡처 스크롤 캡처</title>
+  <link rel="stylesheet" href="scroll.css">
+</head>
+<body class="bar">
+  <main>
+    <div class="row">
+      <span class="length"><b id="length">0</b><span id="max"></span></span>
+      <button id="next" class="next" type="button">⏬ 다음 쪽 <small>Space</small></button>
+      <button id="split" class="next" type="button" hidden>나눠 저장하며 계속</button>
+      <button id="finish" class="done" type="button">✓ 캡처 완료 <small>Enter</small></button>
+      <button id="cancel" type="button">취소 <small>Esc</small></button>
+    </div>
+    <div id="message" role="status"></div>
+  </main>
+  <script src="scroll-bar.js"></script>
+</body>
+</html>

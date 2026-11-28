@@ -6,5 +6,5 @@ mod overlap;
 mod run;
 mod stitch;
 
-pub use run::{Control, End, RunError, Status, run};
+pub use run::{Control, End, RunError, Shot, Status, run};
 pub use stitch::{Options, Outcome, StitchError, Stitched, Stitcher};

@@ -17,7 +17,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::cli::ShotOptions;
 use crate::select::{self, StartMode};
-use crate::{gui, library_window, notify, onboarding, settings_window};
+use crate::{gui, library_window, notify, onboarding, scroll_window, settings_window};
 
 /// 메뉴나 알림 창이 사라진 뒤에 화면을 찍도록 기다리는 시간.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -61,6 +61,7 @@ impl Action {
             Self::Region
                 | Self::FullScreen
                 | Self::FixedSize
+                | Self::Scroll
                 | Self::Library
                 | Self::Settings
                 | Self::Quit
@@ -133,6 +134,13 @@ fn perform(app: &AppHandle, action: Action) {
         library_window::open(app);
         return;
     }
+    // 스크롤 캡처 중에는 스크롤 키로 끝내고, 다른 캡처는 받지 않는다.
+    if scroll_window::is_active(app) {
+        if action == Action::Scroll {
+            scroll_window::finish(app);
+        }
+        return;
+    }
     // 영역 선택 화면이 열려 있으면 그 화면이 찍히지 않도록 무시한다.
     if select::is_open(app) || CAPTURING.swap(true, Ordering::SeqCst) {
         return;
@@ -152,8 +160,8 @@ fn perform(app: &AppHandle, action: Action) {
 fn capture(app: &AppHandle, action: Action) -> anyhow::Result<()> {
     let options = ShotOptions::default();
     match action {
-        Action::Region => select::open(app, options, StartMode::Region, None),
-        Action::FixedSize => select::open(app, options, StartMode::Fixed, None),
+        Action::Region => select::open(app, options, StartMode::Region, false),
+        Action::FixedSize => select::open(app, options, StartMode::Fixed, false),
         Action::FullScreen => {
             let capturer = system_capturer();
             match capturer.monitors()?.as_slice() {
@@ -163,9 +171,10 @@ fn capture(app: &AppHandle, action: Action) -> anyhow::Result<()> {
                     notify::deliver(app, frame, settings, options);
                     Ok(())
                 }
-                _ => select::open(app, options, StartMode::Full, None),
+                _ => select::open(app, options, StartMode::Full, false),
             }
         }
+        Action::Scroll => select::open(app, options, StartMode::Region, true),
         _ => Ok(()),
     }
 }
@@ -327,6 +336,7 @@ mod tests {
             .map(|(action, ..)| Shortcut::from_str(action.hotkey(&keys).unwrap()).unwrap())
             .collect();
         assert_eq!(parsed.len(), 6);
+        assert!(Action::Scroll.available());
         assert!(Action::Library.available() && Action::Library.is_global());
         assert!(Action::Settings.available() && !Action::Settings.is_global());
         for (i, a) in parsed.iter().enumerate() {
@@ -336,8 +346,6 @@ mod tests {
 
     #[test]
     fn unfinished_features_are_disabled() {
-        for action in [Action::Scroll, Action::Record] {
-            assert!(!action.available());
-        }
+        assert!(!Action::Record.available());
     }
 }

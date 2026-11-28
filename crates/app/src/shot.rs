@@ -36,20 +36,6 @@ pub fn execute(command: Command) -> anyhow::Result<()> {
             }
         }
         Command::Select(options) => crate::gui::run(crate::gui::Mode::Once(options))?,
-        Command::Scroll(options) => match options.rect {
-            Some(rect) => {
-                let capturer = system_capturer();
-                let number = options.shot.monitor.unwrap_or(1);
-                let monitor = capturer
-                    .monitors()?
-                    .get(number.saturating_sub(1))
-                    .map(|m| m.id)
-                    .with_context(|| format!("{number}번 모니터가 없습니다"))?;
-                let target = CaptureTarget::Region { monitor, rect };
-                crate::scroll_session::record(&capturer, &target, &options)?;
-            }
-            None => crate::gui::run(crate::gui::Mode::Scroll(options))?,
-        },
     }
     Ok(())
 }

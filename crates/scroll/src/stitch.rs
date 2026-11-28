@@ -208,6 +208,26 @@ impl<W: Write> Stitcher<W> {
         })
     }
 
+    /// 스크롤하지 않는 동안 받은 화면. 제자리에서 내용만 바뀌었으면(그림이 늦게 나타난
+    /// 경우 등) 기준 화면을 바꾸고, 위치가 움직였으면 붙이지도 바꾸지도 않는다.
+    pub fn refresh(&mut self, frame: Frame) -> Result<(), StitchError> {
+        if (frame.width(), frame.height()) != (self.last.width(), self.last.height()) {
+            return Err(StitchError::SizeChanged);
+        }
+        let row = self.row_bytes();
+        let height = frame.height() as usize;
+        let (top, bottom) = self.fixed.map_or((0, 0), |f| (f.top, f.bottom));
+        let bytes = top * row..(height - bottom) * row;
+        let before = Body::new(&self.last.data()[bytes.clone()], row);
+        let after = Body::new(&frame.data()[bytes], row);
+        let moved = find_shift(&before, &after, None).is_some()
+            || find_shift(&after, &before, None).is_some();
+        if !moved && changed_in_place(&before, &after) {
+            self.last = frame;
+        }
+        Ok(())
+    }
+
     /// 아래쪽 고정 영역을 붙이고 끝낸다.
     pub fn finish(mut self) -> Result<Stitched<W>, StitchError> {
         let row = self.row_bytes();

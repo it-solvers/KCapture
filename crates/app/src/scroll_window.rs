@@ -1,0 +1,571 @@
+//! 스크롤 캡처 화면(F6): 고른 영역의 테두리와, 영역에 붙은 조작 막대.
+//!
+//! "다음 쪽"을 누르면 K캡처가 정해진 만큼 대신 스크롤한 뒤 이어 붙인다. 결과가 들쭉날쭉해지지
+//! 않도록, 사용자가 직접 스크롤한 화면은 붙이지 않는다.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use std::{io::BufWriter, thread};
+
+use anyhow::Context;
+use kcapture_capture::{ScreenCapturer, load_image, system_capturer, thumbnail};
+use kcapture_core::selection::{Size, image_to_view};
+use kcapture_core::settings::{Settings, default_config_path};
+use kcapture_core::{CaptureTarget, MonitorInfo, Rect};
+use kcapture_platform::{Permission, is_granted};
+use kcapture_scroll::{Control, End, Options, Outcome, Shot, Status, run};
+use serde::{Deserialize, Serialize};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, Manager, State, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
+
+use crate::cli::ShotOptions;
+use crate::scroll_session::{SavedImage, TempRows, save_stitched};
+use crate::shot::Stored;
+use crate::{gui, library_window, notify};
+
+const BORDER: &str = "scroll-border";
+const BAR: &str = "scroll-bar";
+/// 조작 막대의 크기(화면 좌표).
+const BAR_SIZE: (f64, f64) = (640.0, 96.0);
+/// 영역과 막대 사이.
+const GAP: f64 = 10.0;
+/// "다음 쪽"에서 영역 높이 중 내려가는 비율. 나머지는 겹친다.
+const PAGE_RATIO: f64 = 0.6;
+/// 한 번에 보내는 스크롤 양(화면 좌표)과 간격. 크게 한 번에 보내면 일부 프로그램이 건너뛴다.
+const SCROLL_STEP: i32 = 60;
+const SCROLL_INTERVAL: Duration = Duration::from_millis(30);
+/// 스크롤을 보낸 뒤 이 시간 동안 새 행이 없으면 화면이 멈춘 것으로 본다.
+const SETTLED: Duration = Duration::from_millis(500);
+/// 선택 화면이 사라진 뒤 화면을 받기 시작할 때까지 기다리는 시간.
+const CLOSE_WAIT: Duration = Duration::from_millis(300);
+/// 클립보드와 알림의 작은 그림을 만드는 최대 크기(바이트).
+const IN_MEMORY_LIMIT: u64 = 300 * 1024 * 1024;
+
+/// 막대에서 보내는 요청.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScrollCommand {
+    /// 한 쪽 내려가기.
+    Next,
+    /// 지금까지의 결과를 저장하고 끝내기.
+    Finish,
+    /// 최대 높이를 넘어 계속하고, 저장할 때 나누기.
+    Split,
+    /// 버리기.
+    Cancel,
+    /// 손쉬운 사용 권한 설정 열기.
+    Permission,
+}
+
+/// 막대에 보여 줄 안내.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Notice {
+    #[default]
+    None,
+    /// 겹치는 부분을 찾지 못했다.
+    Lost,
+    /// 더 내려갈 곳이 없다.
+    End,
+    /// 최대 높이에 닿았다.
+    Full,
+    /// 스크롤 입력을 보내지 못했다.
+    Input,
+}
+
+/// 막대에 그릴 상태.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct Progress {
+    height: u32,
+    max_height: u32,
+    /// "다음 쪽"을 처리하는 중이다.
+    busy: bool,
+    /// 대신 스크롤할 권한이 있다.
+    can_scroll: bool,
+    notice: Notice,
+    saving: bool,
+}
+
+/// 테두리와 막대를 그릴 값. 좌표는 모니터 왼쪽 위 기준의 화면 좌표다.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct ScrollView {
+    region: (f64, f64, f64, f64),
+    progress: Progress,
+}
+
+struct Active {
+    commands: Sender<ScrollCommand>,
+    view: ScrollView,
+}
+
+/// 진행 중인 스크롤 캡처. 없으면 `None`.
+#[derive(Default)]
+pub struct Scrolling(Mutex<Option<Active>>);
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// 스크롤 캡처 중인지 여부.
+pub fn is_active(app: &AppHandle) -> bool {
+    lock(&app.state::<Scrolling>().0).is_some()
+}
+
+fn send(app: &AppHandle, command: ScrollCommand) {
+    if let Some(active) = lock(&app.state::<Scrolling>().0).as_ref() {
+        // 이미 끝나는 중이면 받는 쪽이 없어도 된다.
+        let _ = active.commands.send(command);
+    }
+}
+
+/// 단축키로 끝낸다.
+pub fn finish(app: &AppHandle) {
+    send(app, ScrollCommand::Finish);
+}
+
+/// 영역의 화면 좌표(모니터 기준). 픽셀과 화면 좌표의 변환은 core의 함수를 쓴다.
+fn region_in_view(info: &MonitorInfo, rect: Rect) -> (f64, f64, f64, f64) {
+    let image = Size {
+        w: info.width,
+        h: info.height,
+    };
+    let view = info.logical_size();
+    let corner = (
+        u32::try_from(rect.x).unwrap_or(0),
+        u32::try_from(rect.y).unwrap_or(0),
+    );
+    let (x, y) = image_to_view(corner, view, image);
+    let (w, h) = image_to_view((rect.w, rect.h), view, image);
+    (x, y, w, h)
+}
+
+/// 막대를 놓을 위치. 영역 아래, 자리가 없으면 위, 둘 다 없으면 영역 안쪽 아래에 둔다.
+fn bar_position(region: (f64, f64, f64, f64), screen: (f64, f64)) -> (f64, f64) {
+    let (x, y, w, h) = region;
+    let (bar_w, bar_h) = BAR_SIZE;
+    let left = (x + w / 2.0 - bar_w / 2.0).clamp(0.0, (screen.0 - bar_w).max(0.0));
+    let below = y + h + GAP;
+    let above = y - GAP - bar_h;
+    let top = if below + bar_h <= screen.1 {
+        below
+    } else if above >= 0.0 {
+        above
+    } else {
+        (y + h - GAP - bar_h).max(0.0)
+    };
+    (left, top)
+}
+
+/// 영역 위에 테두리와 막대를 띄우고 스크롤 캡처를 시작한다.
+pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, options: ShotOptions) {
+    let (commands, receiver) = channel();
+    let view = ScrollView {
+        region: region_in_view(&info, rect),
+        progress: Progress {
+            height: rect.h,
+            can_scroll: is_granted(Permission::Accessibility),
+            ..Progress::default()
+        },
+    };
+    {
+        let state = app.state::<Scrolling>();
+        let mut active = lock(&state.0);
+        if active.is_some() {
+            return;
+        }
+        *active = Some(Active { commands, view });
+    }
+    let app = app.clone();
+    // 화면 수집과 창 만들기는 화면 조작 스레드를 막지 않는 곳에서 한다.
+    thread::spawn(move || {
+        let result = open_windows(&app, &info, view.region).and_then(|()| {
+            thread::sleep(CLOSE_WAIT);
+            record(&app, &info, rect, &options, view, &receiver)
+        });
+        close(&app);
+        match result {
+            Ok(()) => gui::quit_if_once(&app, 0),
+            Err(e) => gui::report_error(&app, &format!("{e:#}")),
+        }
+    });
+}
+
+fn open_windows(
+    app: &AppHandle,
+    info: &MonitorInfo,
+    region: (f64, f64, f64, f64),
+) -> anyhow::Result<()> {
+    let screen = info.logical_size();
+    let border =
+        WebviewWindowBuilder::new(app, BORDER, WebviewUrl::App("scroll-border.html".into()))
+            .title("K캡처 캡처 영역")
+            .position(info.origin.0, info.origin.1)
+            .inner_size(screen.0, screen.1)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .build()
+            .context("캡처 영역 표시를 만들지 못했습니다")?;
+    // 테두리 창은 클릭과 스크롤을 아래 창으로 넘긴다.
+    border.set_ignore_cursor_events(true)?;
+    let (left, top) = bar_position(region, screen);
+    let bar_at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
+    let bar = WebviewWindowBuilder::new(app, BAR, WebviewUrl::App("scroll-bar.html".into()))
+        .title("K캡처 스크롤 캡처")
+        .position(bar_at.x, bar_at.y)
+        .inner_size(BAR_SIZE.0, BAR_SIZE.1)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .accept_first_mouse(true)
+        .build()
+        .context("조작 막대를 만들지 못했습니다")?;
+    raise(
+        &border,
+        LogicalPosition::new(info.origin.0, info.origin.1),
+        0,
+    )?;
+    raise(&bar, bar_at, 1)?;
+    bar.set_focus()?;
+    Ok(())
+}
+
+/// 창을 메뉴 막대보다 위로 올리고 원하는 위치에 다시 놓는다.
+fn raise(window: &WebviewWindow, at: LogicalPosition<f64>, layer: u8) -> tauri::Result<()> {
+    let target = window.clone();
+    window.run_on_main_thread(move || {
+        #[cfg(target_os = "macos")]
+        if let Ok(pointer) = target.ns_window() {
+            // SAFETY: 방금 만든 창의 NSWindow이며 메인 스레드에서 실행 중이다.
+            unsafe { kcapture_platform::raise_above_menu_bar(pointer, layer) };
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = layer;
+        if let Err(e) = target.set_position(at) {
+            eprintln!("창 위치를 맞추지 못했습니다: {e}");
+        }
+    })
+}
+
+fn close(app: &AppHandle) {
+    lock(&app.state::<Scrolling>().0).take();
+    for label in [BORDER, BAR] {
+        if let Some(window) = app.get_webview_window(label) {
+            // 이미 닫히는 중이면 실패해도 된다.
+            let _ = window.destroy();
+        }
+    }
+}
+
+fn publish(app: &AppHandle, progress: Progress) {
+    if let Some(active) = lock(&app.state::<Scrolling>().0).as_mut() {
+        active.view.progress = progress;
+    }
+    if let Err(e) = app.emit_to(BAR, "scroll-progress", progress) {
+        eprintln!("진행 상황을 보내지 못했습니다: {e}");
+    }
+}
+
+/// 진행 중인 "다음 쪽".
+struct Step {
+    /// 입력을 모두 보냈는지 여부.
+    sent: Arc<AtomicBool>,
+    failed: Arc<AtomicBool>,
+    height_before: u32,
+    sent_at: Option<Instant>,
+    last_growth: Instant,
+}
+
+/// 영역 가운데에 마우스를 두고 한 쪽만큼 스크롤한 뒤 마우스를 되돌린다.
+fn scroll_page(center: (f64, f64), distance: i32) -> Result<(), kcapture_platform::InputError> {
+    let back = kcapture_platform::pointer_position()?;
+    kcapture_platform::warp_pointer(center)?;
+    thread::sleep(Duration::from_millis(60));
+    let mut left = distance;
+    let mut result = Ok(());
+    while left > 0 && result.is_ok() {
+        let step = left.min(SCROLL_STEP);
+        result = kcapture_platform::scroll_down(step);
+        left -= step;
+        thread::sleep(SCROLL_INTERVAL);
+    }
+    // 마지막 입력이 전달된 뒤 되돌려, 단추를 이어서 누를 수 있게 한다.
+    thread::sleep(Duration::from_millis(120));
+    kcapture_platform::warp_pointer(back)?;
+    result
+}
+
+fn record(
+    app: &AppHandle,
+    info: &MonitorInfo,
+    rect: Rect,
+    options: &ShotOptions,
+    view: ScrollView,
+    commands: &Receiver<ScrollCommand>,
+) -> anyhow::Result<()> {
+    let settings = Settings::load(&default_config_path()?)?;
+    let max_height = settings.scroll.max_height;
+    let stitch = Options {
+        fixed_top: settings.scroll.fixed_top,
+        fixed_bottom: settings.scroll.fixed_bottom,
+        max_height,
+    };
+    let settle_limit = Duration::from_secs(u64::from(settings.scroll.settle_timeout_secs));
+    let (x, y, w, h) = view.region;
+    let center = (info.origin.0 + x + w / 2.0, info.origin.1 + y + h / 2.0);
+    let distance = (h * PAGE_RATIO).round().max(1.0) as i32;
+
+    let (temp, file) = TempRows::create().context("임시 파일을 만들지 못했습니다")?;
+    let capturer = system_capturer();
+    let target = CaptureTarget::Region {
+        monitor: info.id,
+        rect,
+    };
+    let mut source = capturer.watch(&target)?;
+
+    let mut progress = view.progress;
+    progress.max_height = max_height;
+    let mut shown = Progress::default();
+    let mut step: Option<Step> = None;
+    // "다음 쪽"을 처리하는 동안만 참이다. 화면을 받는 쪽과 함께 쓴다.
+    let scrolling = AtomicBool::new(false);
+    let mut split = None;
+    // 이번 "다음 쪽"에서 겹침을 못 찾은 횟수.
+    let mut lost = 0;
+    let mut checked = Instant::now();
+    let control = |status: &Status| {
+        if status.height > progress.height
+            && let Some(step) = &mut step
+        {
+            step.last_growth = Instant::now();
+        }
+        progress.height = status.height;
+        match status.outcome {
+            Some(Outcome::Appended { .. }) => progress.notice = Notice::None,
+            Some(Outcome::MaxHeight { .. }) if split.is_none() => progress.notice = Notice::Full,
+            Some(Outcome::NoOverlap { failures }) => lost = lost.max(failures),
+            _ => {}
+        }
+        // "다음 쪽"은 입력을 보낸 뒤 화면이 멈추면 끝난다.
+        if let Some(current) = &mut step
+            && current.sent.load(Ordering::SeqCst)
+        {
+            let sent_at = *current.sent_at.get_or_insert_with(Instant::now);
+            let quiet = sent_at.max(current.last_growth).elapsed() >= SETTLED;
+            if quiet || sent_at.elapsed() >= settle_limit.max(SETTLED) {
+                if current.failed.load(Ordering::SeqCst) {
+                    progress.notice = Notice::Input;
+                } else if status.height == current.height_before && lost > 0 {
+                    progress.notice = Notice::Lost;
+                } else if status.height == current.height_before && progress.notice == Notice::None
+                {
+                    progress.notice = Notice::End;
+                }
+                step = None;
+            }
+        }
+        // 권한은 도중에 허용될 수 있어 가끔 다시 확인한다.
+        if !progress.can_scroll && checked.elapsed() >= Duration::from_secs(1) {
+            progress.can_scroll = is_granted(Permission::Accessibility);
+            checked = Instant::now();
+        }
+
+        let mut control = Control::Continue;
+        match commands.try_recv() {
+            Ok(ScrollCommand::Next)
+                if step.is_none() && progress.can_scroll && progress.notice != Notice::Full =>
+            {
+                progress.notice = Notice::None;
+                lost = 0;
+                let sent = Arc::new(AtomicBool::new(false));
+                let failed = Arc::new(AtomicBool::new(false));
+                step = Some(Step {
+                    sent: Arc::clone(&sent),
+                    failed: Arc::clone(&failed),
+                    height_before: status.height,
+                    sent_at: None,
+                    last_growth: Instant::now(),
+                });
+                thread::spawn(move || {
+                    if let Err(e) = scroll_page(center, distance) {
+                        eprintln!("{e}");
+                        failed.store(true, Ordering::SeqCst);
+                    }
+                    sent.store(true, Ordering::SeqCst);
+                });
+            }
+            Ok(ScrollCommand::Finish) => control = Control::Finish,
+            Ok(ScrollCommand::Cancel) => control = Control::Cancel,
+            Ok(ScrollCommand::Split) => {
+                split = Some(max_height);
+                progress.notice = Notice::None;
+                progress.max_height = 0;
+                control = Control::SetMaxHeight(u32::MAX);
+            }
+            Ok(ScrollCommand::Permission) => {
+                thread::spawn(|| {
+                    if let Err(e) =
+                        kcapture_platform::open_permission_settings(Permission::Accessibility)
+                    {
+                        eprintln!("{e}");
+                    }
+                });
+            }
+            _ => {}
+        }
+        scrolling.store(step.is_some(), Ordering::SeqCst);
+        progress.busy = step.is_some();
+        progress.saving = control == Control::Finish;
+        if progress != shown {
+            shown = progress;
+            publish(app, progress);
+        }
+        control
+    };
+    let started = AtomicBool::new(false);
+    let end = run(
+        |timeout| {
+            let first = !started.swap(true, Ordering::SeqCst);
+            source.next_frame(timeout).map(|frame| {
+                frame.map(|frame| Shot {
+                    frame,
+                    scrolling: first || scrolling.load(Ordering::SeqCst),
+                })
+            })
+        },
+        stitch,
+        BufWriter::new(file),
+        Duration::from_secs(5),
+        control,
+    )?;
+    drop(source);
+    let End::Done(stitched) = end else {
+        println!("스크롤 캡처를 취소했습니다");
+        return Ok(());
+    };
+    let saved = save_stitched(stitched, &settings, options, split)?;
+    drop(temp);
+    report(app, &settings, &saved);
+    Ok(())
+}
+
+/// 저장 결과를 알리고, 설정에 따라 클립보드에 복사한다.
+fn report(app: &AppHandle, settings: &Settings, saved: &[SavedImage]) {
+    for image in saved {
+        println!(
+            "저장했습니다: {} ({}×{} 픽셀)",
+            image.path.display(),
+            image.width,
+            image.height
+        );
+    }
+    library_window::changed(app);
+    let Some(first) = saved.first() else {
+        return;
+    };
+    let bytes = u64::from(first.width) * u64::from(first.height) * 4;
+    // 아주 긴 이미지는 메모리를 많이 써서 다시 읽지 않는다.
+    let picture = (bytes <= IN_MEMORY_LIMIT)
+        .then(|| load_image(&first.path).ok())
+        .flatten();
+    let mut stored = Stored {
+        path: first.path.clone(),
+        copied: false,
+        warning: None,
+    };
+    if settings.save.copy_to_clipboard && saved.len() == 1 {
+        match &picture {
+            Some(frame) => match kcapture_platform::copy_image(frame) {
+                Ok(()) => stored.copied = true,
+                Err(e) => stored.warning = Some(format!("파일은 저장되었습니다. {e}")),
+            },
+            None => {
+                stored.warning = Some(
+                    "파일은 저장되었습니다. 이미지가 매우 길어 클립보드에는 복사하지 않았습니다."
+                        .to_owned(),
+                );
+            }
+        }
+    }
+    // 명령줄 실행은 곧 끝나므로 알림 창을 띄우지 않는다.
+    if app.try_state::<gui::Running>().is_some_and(|r| r.once) {
+        return;
+    }
+    if let Some(warning) = &stored.warning {
+        notify::show_message(app, "클립보드에 복사하지 못했습니다", warning);
+    } else if settings.save.notify_after_save {
+        let small = picture.and_then(|f| thumbnail(&f, (144, 96)).ok());
+        notify::announce(app, stored, (first.width, first.height), small);
+    }
+}
+
+/// 테두리와 막대가 처음 그릴 값.
+#[tauri::command]
+pub fn scroll_view(scrolling: State<'_, Scrolling>) -> Result<ScrollView, String> {
+    lock(&scrolling.0)
+        .as_ref()
+        .map(|a| a.view)
+        .ok_or_else(|| "스크롤 캡처가 끝났습니다".to_owned())
+}
+
+/// 막대의 단추와 키.
+#[tauri::command]
+pub fn scroll_command(app: AppHandle, command: ScrollCommand) {
+    send(&app, command);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCREEN: (f64, f64) = (1500.0, 900.0);
+
+    #[test]
+    fn bar_goes_below_then_above_then_inside() {
+        assert_eq!(
+            bar_position((500.0, 100.0, 400.0, 500.0), SCREEN),
+            (380.0, 610.0)
+        );
+        assert_eq!(
+            bar_position((500.0, 300.0, 400.0, 580.0), SCREEN),
+            (380.0, 194.0)
+        );
+        assert_eq!(
+            bar_position((0.0, 0.0, 1500.0, 900.0), SCREEN),
+            (430.0, 794.0)
+        );
+        // 화면 밖으로 나가지 않는다.
+        assert_eq!(bar_position((1400.0, 0.0, 100.0, 100.0), SCREEN).0, 860.0);
+    }
+
+    #[test]
+    fn region_uses_physical_to_view_conversion() {
+        let info = MonitorInfo {
+            id: kcapture_core::MonitorId(1),
+            width: 3000,
+            height: 1800,
+            scale: 2.0,
+            is_primary: true,
+            is_builtin: true,
+            origin: (0.0, 0.0),
+        };
+        let rect = Rect {
+            x: 200,
+            y: 100,
+            w: 800,
+            h: 600,
+        };
+        assert_eq!(region_in_view(&info, rect), (100.0, 50.0, 400.0, 300.0));
+    }
+}

@@ -98,7 +98,7 @@ function permission() {
     el('h1', { textContent: p.screen ? '준비가 거의 끝났습니다' : 'K캡처를 시작하기 전에' }),
     el('p', { textContent: p.screen ? '화면 녹화 권한은 앱을 다시 시작해야 적용될 수 있습니다.' : '화면을 캡처하려면 macOS가 허용을 요구합니다. 모든 처리는 이 컴퓨터 안에서만 이루어지며 인터넷으로 보내지 않습니다.' }),
     permissionCard(1, '화면 녹화 권한', p.screen, false, '스크린샷과 영상 녹화에 꼭 필요합니다. 시스템 설정에서 KCapture(K캡처)를 켜 주세요.', '허용되었습니다.', 'screen'),
-    permissionCard(2, '손쉬운 사용 권한', p.accessibility, true, '자동 스크롤 캡처에서 마우스 휠 입력을 대신 보낼 때 필요합니다. 허용하지 않으면 수동 스크롤 모드로 동작합니다.', '자동 스크롤 캡처를 쓸 수 있습니다.', 'accessibility'),
+    permissionCard(2, '손쉬운 사용 권한', p.accessibility, true, '스크롤 캡처에서 마우스 휠 입력을 대신 보낼 때 필요합니다. 허용하지 않으면 스크롤 캡처를 쓸 수 없습니다.', '스크롤 캡처를 쓸 수 있습니다.', 'accessibility'),
     permissionCard(3, '마이크 권한', p.microphone, true, '마이크 소리를 영상에 넣을 때만 필요합니다. 시스템 소리 녹음에는 필요하지 않습니다.', '마이크 소리를 영상에 넣을 수 있습니다.', 'microphone'),
     el('div', { className: 'small', textContent: 'K캡처는 개인 복습용을 전제로 합니다. 캡처·녹화한 내용의 저작권 책임은 사용자에게 있습니다.' }),
     el('div', { className: 'footer' },
