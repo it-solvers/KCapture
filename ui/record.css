@@ -5,6 +5,8 @@ body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", syste
 .border #region { position: fixed; outline: 3px solid #ff5a5f; }
 .border #region.waiting { outline-style: dashed; }
 .border #region.paused { outline-color: #f59e0b; }
+/* 남은 수는 영상 가운데의 재생 단추를 가리지 않게 영역 위쪽에 둔다. */
+#count { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: 76px; height: 76px; display: flex; align-items: center; justify-content: center; border-radius: 38px; background: rgba(24, 24, 27, .85); border: 2px solid #fff; font-size: 42px; font-weight: 700; }
 .bar { display: flex; align-items: center; justify-content: flex-end; }
 .row { display: flex; align-items: center; gap: 7px; margin: 5px; padding: 4px 5px 4px 12px; border-radius: 20px; background: #18181b; border: 1px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
 #dot { width: 10px; height: 10px; border-radius: 5px; background: #ff5a5f; }
@@ -24,3 +26,7 @@ button.start { background: #dc2626; animation: ring 1.2s ease-out infinite; }
 /* 커서 선택 창 */
 .panel main { position: fixed; inset: 0; box-sizing: border-box; padding: 12px 14px; border-radius: 16px; background: #18181b; border: 1px solid #fff; display: flex; flex-direction: column; gap: 8px; }
 .panel header { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; }
+/* 화면에 겹쳐 그리는 커서와 클릭 원 */
+#cursor { position: fixed; z-index: 2; }
+.ripple { position: fixed; z-index: 1; box-sizing: border-box; transform: translate(-50%, -50%); border: 5px solid rgba(239, 68, 68, .95); border-radius: 50%; background: rgba(239, 68, 68, .28); }
+

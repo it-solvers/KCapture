@@ -65,6 +65,8 @@ pub enum SettingChange {
     CursorColor(CursorColor),
     /// 커서 크기(백분율).
     CursorSize(u32),
+    /// 카운트다운.
+    Countdown(bool),
     /// 스크롤 방식.
     ScrollMode(ScrollMode),
     /// 최대 높이.
@@ -106,6 +108,7 @@ impl Settings {
             SettingChange::CursorShape(v) => video.cursor_shape = v,
             SettingChange::CursorColor(v) => video.cursor_color = v,
             SettingChange::CursorSize(v) => video.cursor_size = v,
+            SettingChange::Countdown(v) => video.countdown = v,
             SettingChange::ScrollMode(v) => scroll.mode = v,
             SettingChange::MaxHeight(v) => scroll.max_height = v,
             SettingChange::FixedTop(v) => scroll.fixed_top = v,

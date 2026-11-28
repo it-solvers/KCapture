@@ -19,6 +19,7 @@ use tauri::{
 };
 
 use crate::overlay_window::{self, raise, region_in_view};
+use crate::record_live;
 use crate::record_pointer::ScreenPointer;
 use crate::shot::{self, Stored};
 use crate::{gui, library_window, notify, select, tray};
@@ -33,8 +34,12 @@ const BAR_SIZE: (f64, f64) = (240.0, 56.0);
 const CURSOR_SIZE: (f64, f64) = (340.0, 300.0);
 /// 영역과 단추 사이.
 const GAP: f64 = 8.0;
+/// 테두리 창의 높이. 펼쳐진 메뉴보다 위다.
+const TOP_LAYER: u8 = 200;
 /// 화면이 그려지기를 기다리는 최대 시간.
 const DRAW_WAIT: Duration = Duration::from_millis(1500);
+/// 시작 전에 세는 수.
+const COUNTDOWN: u8 = 5;
 /// 녹화 상태를 확인하는 간격.
 const POLL: Duration = Duration::from_millis(200);
 /// 단추와 단축키에서 보내는 요청.
@@ -58,6 +63,8 @@ pub enum Phase {
     /// 시작을 기다리는 중.
     #[default]
     Waiting,
+    /// 시작 전에 수를 세는 중.
+    Countdown,
     /// 녹화 중(일시정지 포함).
     Recording,
     /// 저장하는 중.
@@ -68,6 +75,8 @@ pub enum Phase {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct Progress {
     pub phase: Phase,
+    /// 카운트다운의 남은 수.
+    pub count: u8,
     /// 일시정지를 뺀 녹화 시간(초).
     pub seconds: u64,
     pub paused: bool,
@@ -232,7 +241,8 @@ fn open_windows(
     let (left, top) = bar_position(region, screen);
     let at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
     let bar = window(BAR, "record-bar.html", at, BAR_SIZE)?;
-    raise(&border, origin, Some(0))?;
+    // 화면에 그리는 커서가 단추와 메뉴 위에도 보이도록 맨 위에 둔다. 클릭은 아래로 넘어간다.
+    raise(&border, origin, Some(TOP_LAYER))?;
     raise(&bar, at, Some(1))?;
     Ok(())
 }
@@ -277,6 +287,27 @@ fn wait_for_start(messages: &Receiver<Message>) -> bool {
     }
 }
 
+/// [`COUNTDOWN`]초를 센다. 그동안 녹화 단축키나 취소 단추를 누르면 거짓이다.
+///
+/// 영상을 재생할 수 있도록 다른 키는 가져가지 않는다.
+fn count_down(app: &AppHandle, mut progress: Progress, messages: &Receiver<Message>) -> bool {
+    progress.phase = Phase::Countdown;
+    for count in (1..=COUNTDOWN).rev() {
+        progress.count = count;
+        publish(app, progress);
+        let until = Instant::now() + Duration::from_secs(1);
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            match messages.recv_timeout(left) {
+                Ok(Message::Command(RecordCommand::Stop | RecordCommand::Toggle))
+                | Err(RecvTimeoutError::Disconnected) => return false,
+                Ok(_) => {}
+                Err(RecvTimeoutError::Timeout) => break,
+            }
+        }
+    }
+    true
+}
+
 /// 저장 폴더에서 아직 쓰지 않은 파일 이름으로 녹화 설정을 만든다.
 fn options(settings: &Settings, ffmpeg: PathBuf) -> anyhow::Result<Options> {
     let folder = match &settings.save.folder {
@@ -316,6 +347,9 @@ fn record(
     let ffmpeg = find_ffmpeg()?;
     let mut progress = view.progress;
     publish(app, progress);
+    // 준비하는 동안부터 영상에 들어갈 커서를 화면에 보여 준다. 함수가 끝나면 되돌린다.
+    let region_at = (view.region.0, view.region.1);
+    let _live = record_live::start(app, BORDER, *info, rect, region_at);
     if !wait_for_start(messages) {
         println!("녹화를 취소했습니다");
         return Ok(());
@@ -331,13 +365,19 @@ fn record(
         monitor: info.id,
         rect,
     };
+    // 수를 세는 동안 화면 수집을 준비해, 0이 되면 바로 녹화한다.
     let source = system_capturer().watch_at(&target, options.fps)?;
     let overlay = ScreenPointer::new(info, rect, &settings.video).map(|pointer| Overlay {
         ripple: pointer.ripple_size(),
         pointer: Box::new(pointer),
     });
+    if settings.video.countdown && !count_down(app, progress, messages) {
+        println!("녹화를 취소했습니다");
+        return Ok(());
+    }
     let recorder = Recorder::start(source, options, overlay)?;
     progress.phase = Phase::Recording;
+    progress.count = 0;
     publish(app, progress);
     while !recorder.is_finished() {
         let mut next = progress;

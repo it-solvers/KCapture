@@ -59,7 +59,7 @@ const CursorPick = (() => {
       group(COLORS, system ? null : video.cursor_color, 'cursor_color', change, system),
       group(SIZES, video.cursor_size, 'cursor_size', change),
       preview(video),
-      node('div', { className: 'pick-note', textContent: system ? '기본 모양은 상황에 따라 바뀌며 색은 바꾸지 않습니다' : '영상에만 적용됩니다. 화면의 커서는 그대로입니다' }));
+      node('div', { className: 'pick-note', textContent: system ? '기본 모양은 상황에 따라 바뀌며 색은 바꾸지 않습니다' : '녹화를 준비하거나 녹화하는 동안 영역 안에서 이 커서가 보입니다' }));
   }
 
   return { build };

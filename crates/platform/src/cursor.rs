@@ -26,6 +26,8 @@ mod mac {
     use objc2::runtime::AnyObject;
     use objc2::{class, msg_send};
 
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     use super::CursorImage;
 
     /// 그림 하나의 최대 한 변(픽셀). 잘못된 값으로 큰 메모리를 쓰지 않게 한다.
@@ -172,6 +174,60 @@ mod mac {
         fn CFRetain(object: *const std::ffi::c_void) -> *const std::ffi::c_void;
     }
 
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGMainDisplayID() -> u32;
+        fn CGDisplayHideCursor(display: u32) -> i32;
+        fn CGDisplayShowCursor(display: u32) -> i32;
+        fn CGCursorIsVisible() -> i32;
+        // 공개되지 않은 함수다. 앞에 있지 않은 프로그램도 커서를 숨길 수 있게 하는 데 쓴다.
+        fn _CGSDefaultConnection() -> i32;
+        fn CGSSetConnectionProperty(
+            connection: i32,
+            target: i32,
+            key: *const std::ffi::c_void,
+            value: *const std::ffi::c_void,
+        ) -> i32;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        static kCFBooleanTrue: *const std::ffi::c_void;
+    }
+
+    /// 커서를 숨기거나 되돌린다. 숨긴 횟수만큼 되돌려야 하므로 상태가 바뀔 때만 OS에 알린다.
+    /// 다른 프로그램이 앞으로 나오면 OS가 커서를 다시 보이므로, 그때는 다시 숨긴다.
+    pub fn hide(hidden: bool) -> bool {
+        static HIDDEN: AtomicBool = AtomicBool::new(false);
+        // SAFETY: 값만 읽는 함수다.
+        let shown_again = hidden && unsafe { CGCursorIsVisible() } != 0;
+        if HIDDEN.swap(hidden, Ordering::SeqCst) == hidden {
+            if !shown_again {
+                return true;
+            }
+            // SAFETY: 값만 받는 함수다. 숨긴 횟수를 한 번으로 맞추고 아래에서 다시 숨긴다.
+            unsafe { CGDisplayShowCursor(CGMainDisplayID()) };
+        }
+        autoreleasepool(|_| {
+            // SAFETY: NSString은 CFString과 바꿔 쓸 수 있고 이 블록 동안 살아 있다. 나머지는
+            // 값만 받는 함수다. 실패하면 커서가 숨지 않을 뿐이며, 프로그램이 끝나면 OS가
+            // 커서를 되돌린다.
+            unsafe {
+                if hidden {
+                    let key: *const AnyObject = msg_send![
+                        class!(NSString),
+                        stringWithUTF8String: c"SetsCursorInBackground".as_ptr()
+                    ];
+                    let connection = _CGSDefaultConnection();
+                    CGSSetConnectionProperty(connection, connection, key.cast(), kCFBooleanTrue);
+                    CGDisplayHideCursor(CGMainDisplayID()) == 0
+                } else {
+                    CGDisplayShowCursor(CGMainDisplayID()) == 0
+                }
+            }
+        })
+    }
+
     pub fn clicks() -> u32 {
         DOWN_EVENTS.iter().fold(0u32, |sum, &event| {
             // SAFETY: 값만 읽는 함수이며 인자는 정해진 상수다.
@@ -192,6 +248,20 @@ pub fn cursor_image(scale: f64) -> Option<CursorImage> {
 #[cfg(target_os = "macos")]
 pub fn click_count() -> u32 {
     mac::clicks()
+}
+
+/// 다른 프로그램을 쓰는 중에도 마우스 커서를 숨기거나(`true`) 되돌린다. 성공하면 참이다.
+///
+/// macOS의 공개되지 않은 기능을 쓰므로 OS가 바뀌면 안 될 수 있다.
+#[cfg(target_os = "macos")]
+pub fn set_cursor_hidden(hidden: bool) -> bool {
+    mac::hide(hidden)
+}
+
+/// 커서를 숨긴다. 이 운영체제에서는 아직 지원하지 않는다.
+#[cfg(not(target_os = "macos"))]
+pub fn set_cursor_hidden(_hidden: bool) -> bool {
+    false
 }
 
 /// 커서 모양. 이 운영체제에서는 아직 지원하지 않는다.

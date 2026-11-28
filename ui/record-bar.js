@@ -19,11 +19,15 @@ function clock(seconds) {
 function render(progress) {
   waiting = progress.phase === 'waiting';
   const saving = progress.phase === 'saving';
+  const counting = progress.phase === 'countdown';
   document.body.classList.toggle('paused', progress.paused);
-  $('time').textContent = saving ? '저장 중…' : clock(progress.seconds);
-  // SVG가 아닌 요소와 단추는 hidden 속성으로 감춘다.
-  for (const id of ['start', 'cursor', 'cancel']) $(id).hidden = !waiting;
-  for (const id of ['dot', 'time', 'pause', 'stop']) $(id).hidden = waiting;
+  $('time').textContent = counting ? `${progress.count}초 뒤 녹화`
+    : saving ? '저장 중…' : clock(progress.seconds);
+  for (const id of ['start', 'cursor']) $(id).hidden = !waiting;
+  $('cancel').hidden = !(waiting || counting);
+  $('dot').hidden = waiting;
+  $('time').hidden = waiting;
+  for (const id of ['pause', 'stop']) $(id).hidden = waiting || counting;
   $('pause').disabled = saving;
   $('stop').disabled = saving;
   const label = progress.paused ? '계속 녹화' : '일시정지';

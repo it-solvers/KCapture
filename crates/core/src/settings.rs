@@ -278,6 +278,8 @@ pub struct VideoSettings {
     pub cursor_color: CursorColor,
     /// 커서 크기(OS 커서에 대한 백분율).
     pub cursor_size: u32,
+    /// "녹화 시작"을 누른 뒤 5초를 세고 녹화할지 여부.
+    pub countdown: bool,
 }
 
 impl Default for VideoSettings {
@@ -293,6 +295,7 @@ impl Default for VideoSettings {
             cursor_shape: CursorShape::default(),
             cursor_color: CursorColor::default(),
             cursor_size: 200,
+            countdown: true,
         }
     }
 }

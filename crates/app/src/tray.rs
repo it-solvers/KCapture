@@ -219,8 +219,10 @@ fn build_menu(app: &AppHandle, keys: &HotkeySettings) -> tauri::Result<Menu<taur
 /// 녹화 중 메뉴의 글. 시간이 바뀌어도 열린 메뉴가 닫히지 않도록 글만 고친다.
 struct RecordingMenu {
     title: MenuItem<tauri::Wry>,
-    /// 시작을 기다리는 중에는 없다.
+    /// 녹화를 시작하기 전에는 없다.
     pause: Option<MenuItem<tauri::Wry>>,
+    /// 녹화를 시작하기 전의 "녹화 시작".
+    start: Option<MenuItem<tauri::Wry>>,
 }
 
 /// 녹화 중이면 그 메뉴를 담는다.
@@ -249,9 +251,12 @@ fn build_recording_menu(
     };
     let title = item("recording", "● 녹화 중", false, None)?;
     menu.append(&title)?;
+    let mut start = None;
     let pause = if waiting {
-        menu.append(&item("record", "● 녹화 시작", true, Some(&keys.record))?)?;
+        let begin = item("record", "● 녹화 시작", true, Some(&keys.record))?;
+        menu.append(&begin)?;
         menu.append(&item(CANCEL_ID, "녹화 취소", true, None)?)?;
+        start = Some(begin);
         None
     } else {
         let pause = item("pause", "일시정지", true, Some(&keys.pause_record))?;
@@ -282,7 +287,14 @@ fn build_recording_menu(
         "녹화 저장 후 K캡처 종료"
     };
     menu.append(&item("quit", quit, true, None)?)?;
-    Ok((menu, RecordingMenu { title, pause }))
+    Ok((
+        menu,
+        RecordingMenu {
+            title,
+            pause,
+            start,
+        },
+    ))
 }
 
 fn current_keys() -> HotkeySettings {
@@ -298,7 +310,7 @@ fn set_menu(app: &AppHandle, keys: &HotkeySettings) -> tauri::Result<()> {
         return Ok(());
     };
     let recording = if let Some(progress) = record_window::progress(app) {
-        let waiting = progress.phase == Phase::Waiting;
+        let waiting = matches!(progress.phase, Phase::Waiting | Phase::Countdown);
         let (menu, parts) = build_recording_menu(app, keys, waiting)?;
         tray.set_menu(Some(menu))?;
         Some(parts)
@@ -338,7 +350,7 @@ fn update_recording(app: &AppHandle) -> tauri::Result<()> {
             .as_ref()
             .map(|m| m.pause.is_some())
     });
-    let started = progress.map(|p| p.phase != Phase::Waiting);
+    let started = progress.map(|p| matches!(p.phase, Phase::Recording | Phase::Saving));
     // 단계가 바뀔 때만 아이콘과 메뉴를 갈아 끼운다. 빨간 아이콘은 녹화를 시작한 뒤에만 쓴다.
     if shown != started {
         let (icon, template) = if started == Some(true) {
@@ -350,9 +362,12 @@ fn update_recording(app: &AppHandle) -> tauri::Result<()> {
         tray.set_icon_as_template(template)?;
         set_menu(app, &current_keys())?;
     }
-    let time = progress
-        .filter(|p| p.phase != Phase::Waiting)
-        .map(|p| clock(p.seconds));
+    // 메뉴 막대에는 남은 수나 녹화 시간을 보여 준다.
+    let time = progress.and_then(|p| match p.phase {
+        Phase::Waiting => None,
+        Phase::Countdown => Some(p.count.to_string()),
+        Phase::Recording | Phase::Saving => Some(clock(p.seconds)),
+    });
     tray.set_title(Some(time.as_deref().unwrap_or("")))?;
     if let (Some(progress), Some(state)) = (progress, app.try_state::<RecordingTray>())
         && let Some(menu) = state
@@ -363,6 +378,7 @@ fn update_recording(app: &AppHandle) -> tauri::Result<()> {
     {
         let title = match progress.phase {
             Phase::Waiting => "녹화 준비됨".to_owned(),
+            Phase::Countdown => format!("{}초 뒤 녹화합니다", progress.count),
             Phase::Saving => "저장하는 중…".to_owned(),
             Phase::Recording if progress.paused => {
                 format!("❚❚ 일시정지 {}", clock(progress.seconds))
@@ -370,6 +386,9 @@ fn update_recording(app: &AppHandle) -> tauri::Result<()> {
             Phase::Recording => format!("● 녹화 중 {}", clock(progress.seconds)),
         };
         menu.title.set_text(title)?;
+        if let Some(start) = &menu.start {
+            start.set_enabled(progress.phase == Phase::Waiting)?;
+        }
         if let Some(pause) = &menu.pause {
             pause.set_text(if progress.paused {
                 "계속 녹화"
