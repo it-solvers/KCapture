@@ -8,7 +8,7 @@ body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", syste
 /* 시작 전의 안내와 카운트다운. 영역 가운데에 두며 클릭은 아래 창에 간다. 눈길이 안내에 먼저
    가도록 카운트다운은 아래에 작게 둔다. */
 .border #leader { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.border #count { width: 46px; height: 46px; border-radius: 50%; background: rgba(24, 24, 27, .6); }
+.border #count { width: 70px; height: 70px; border-radius: 50%; background: rgba(24, 24, 27, .6); }
 .border #count svg { display: block; width: 100%; height: 100%; }
 .border #count .track { fill: none; stroke: rgba(255, 255, 255, .18); stroke-width: 10; }
 .border #sweep { fill: none; stroke: rgba(255, 255, 255, .7); stroke-width: 10; stroke-linecap: round; stroke-dasharray: 552.92; }
