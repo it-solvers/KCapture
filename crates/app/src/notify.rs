@@ -1,13 +1,16 @@
 //! 저장 완료 알림과 저장 실패·오류 안내 창.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use kcapture_capture::{thumbnail, to_bmp};
 use kcapture_core::Frame;
+use kcapture_core::file_name::numbered_file_name;
 use kcapture_core::settings::Settings;
+use kcapture_record::{find_ffmpeg, recover};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
@@ -37,11 +40,29 @@ struct Unsaved {
     options: ShotOptions,
 }
 
+/// 저장하지 못해 임시 파일로 남은 녹화.
+#[derive(Clone)]
+pub struct UnsavedVideo {
+    /// 녹화 내용이 남아 있는 임시 파일.
+    pub temp: PathBuf,
+    /// 저장하려던 파일.
+    pub output: PathBuf,
+    /// 저장한 뒤 완료 알림을 띄울지 여부.
+    pub notify: bool,
+}
+
+/// 저장하지 못해 다시 시도할 수 있는 것.
+#[derive(Clone)]
+enum Failed {
+    Image(Box<Unsaved>),
+    Video(UnsavedVideo),
+}
+
 /// 안내 창 하나.
 struct Notice {
     title: String,
     message: String,
-    unsaved: Option<Unsaved>,
+    unsaved: Option<Failed>,
 }
 
 /// 열려 있는 알림과 안내 창의 내용.
@@ -174,10 +195,11 @@ pub fn close_toasts(app: &AppHandle) {
 fn open_notice(app: &AppHandle, notice: Notice) {
     let notices = app.state::<Notices>();
     let label = next_label(&notices, "notice");
-    let height = if notice.unsaved.is_some() {
-        330.0
-    } else {
-        220.0
+    let height = match notice.unsaved {
+        // 영상은 설명이 길다.
+        Some(Failed::Video(_)) => 400.0,
+        Some(Failed::Image(_)) => 330.0,
+        None => 220.0,
     };
     lock(&notices.notices).insert(label.clone(), notice);
     let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("notice.html".into()))
@@ -214,7 +236,27 @@ fn show_save_failure(app: &AppHandle, message: String, unsaved: Unsaved) {
     let notice = Notice {
         title: "저장하지 못했습니다".to_owned(),
         message,
-        unsaved: Some(unsaved),
+        unsaved: Some(Failed::Image(Box::new(unsaved))),
+    };
+    std::thread::spawn(move || open_notice(&app_handle, notice));
+}
+
+/// 영상 저장 실패 안내를 띄운다. 임시 파일은 지우지 않는다.
+pub fn show_video_failure(app: &AppHandle, reason: &str, video: UnsavedVideo) {
+    eprintln!("{reason} (임시 파일: {})", video.temp.display());
+    // 폴더 탓이면 변환 도구의 긴 오류 대신 알아볼 수 있는 이유를 보여 준다.
+    let reason = if video.output.parent().is_some_and(|f| !writable(f)) {
+        "저장 폴더에 쓸 수 없습니다. 권한이 없거나 폴더가 없어졌을 수 있습니다."
+    } else {
+        reason
+    };
+    let app_handle = app.clone();
+    let notice = Notice {
+        title: "영상 파일을 저장하지 못했습니다".to_owned(),
+        message: format!(
+            "임시 파일은 보관되어 있습니다. 다른 폴더를 고르면 그 위치로 옮겨 저장합니다.\n원인: {reason}"
+        ),
+        unsaved: Some(Failed::Video(video)),
     };
     std::thread::spawn(move || open_notice(&app_handle, notice));
 }
@@ -286,7 +328,8 @@ pub fn toast_reveal(window: WebviewWindow) {
 pub struct NoticeInfo {
     title: String,
     message: String,
-    save_failed: bool,
+    /// `message`(확인만), `image`(스크린샷 저장 실패), `video`(영상 저장 실패).
+    kind: &'static str,
 }
 
 #[tauri::command]
@@ -299,16 +342,60 @@ pub fn notice_info(
         .map(|n| NoticeInfo {
             title: n.title.clone(),
             message: n.message.clone(),
-            save_failed: n.unsaved.is_some(),
+            kind: match n.unsaved {
+                None => "message",
+                Some(Failed::Image(_)) => "image",
+                Some(Failed::Video(_)) => "video",
+            },
         })
         .ok_or_else(|| "안내 정보가 없습니다".to_owned())
 }
 
-fn unsaved_of(window: &WebviewWindow, notices: &Notices) -> Result<Unsaved, String> {
+fn unsaved_of(window: &WebviewWindow, notices: &Notices) -> Result<Failed, String> {
     lock(&notices.notices)
         .get(window.label())
         .and_then(|n| n.unsaved.clone())
-        .ok_or_else(|| "보관 중인 이미지가 없습니다".to_owned())
+        .ok_or_else(|| "보관 중인 내용이 없습니다".to_owned())
+}
+
+/// 폴더에 새 파일을 만들 수 있는지 여부. 확인에 쓴 파일은 지운다.
+fn writable(folder: &Path) -> bool {
+    let probe = folder.join(format!(".kcapture-쓰기확인-{}", std::process::id()));
+    let made = std::fs::File::create_new(&probe).is_ok();
+    if made {
+        // 방금 만든 빈 파일이다.
+        let _ = std::fs::remove_file(&probe);
+    }
+    made
+}
+
+/// `wanted`가 비어 있으면 그대로, 이미 있으면 번호를 붙인 파일.
+fn free_output(wanted: &Path) -> Option<PathBuf> {
+    let folder = wanted.parent()?;
+    let stem = wanted.file_stem()?.to_str()?;
+    (1..10_000)
+        .map(|number| folder.join(numbered_file_name(stem, number, "mp4")))
+        .find(|path| !path.exists())
+}
+
+/// 임시 파일을 영상 파일로 옮겨 저장한다. 성공하면 안내 창을 닫는다.
+fn save_video(app: &AppHandle, label: &str, video: &UnsavedVideo) -> Result<(), String> {
+    let output = free_output(&video.output).ok_or("저장할 파일 이름을 정하지 못했습니다")?;
+    let ffmpeg = find_ffmpeg().map_err(|e| e.to_string())?;
+    recover(&ffmpeg, &video.temp, &output)
+        .map_err(|e| format!("저장하지 못했습니다. 임시 파일은 그대로 있습니다.\n원인: {e}"))?;
+    crate::library_window::changed(app);
+    destroy(app, label);
+    if video.notify {
+        let duration = kcapture_core::mp4::duration(&output).unwrap_or_default();
+        let stored = Stored {
+            path: output,
+            copied: false,
+            warning: None,
+        };
+        announce_video(app, stored, duration);
+    }
+    Ok(())
 }
 
 /// 보관한 이미지를 다시 저장한다. 성공하면 안내 창을 닫는다.
@@ -327,14 +414,16 @@ fn save_again(app: &AppHandle, label: &str, unsaved: Unsaved) -> Result<(), Stri
 
 #[tauri::command(async)]
 pub fn retry_save(window: WebviewWindow, notices: State<'_, Notices>) -> Result<(), String> {
-    let unsaved = unsaved_of(&window, &notices)?;
-    save_again(window.app_handle(), window.label(), unsaved)
+    match unsaved_of(&window, &notices)? {
+        Failed::Image(unsaved) => save_again(window.app_handle(), window.label(), *unsaved),
+        Failed::Video(video) => save_video(window.app_handle(), window.label(), &video),
+    }
 }
 
-/// 다른 폴더를 골라 이번 이미지만 그곳에 저장한다.
+/// 다른 폴더를 골라 이번 것만 그곳에 저장한다.
 #[tauri::command(async)]
 pub fn save_elsewhere(window: WebviewWindow, notices: State<'_, Notices>) -> Result<(), String> {
-    let mut unsaved = unsaved_of(&window, &notices)?;
+    let unsaved = unsaved_of(&window, &notices)?;
     let app = window.app_handle();
     let Some(folder) = app
         .dialog()
@@ -345,14 +434,39 @@ pub fn save_elsewhere(window: WebviewWindow, notices: State<'_, Notices>) -> Res
     else {
         return Ok(());
     };
-    unsaved.options.out = Some(folder.into_path().map_err(|e| e.to_string())?);
-    save_again(app, window.label(), unsaved)
+    let folder = folder.into_path().map_err(|e| e.to_string())?;
+    match unsaved {
+        Failed::Image(mut unsaved) => {
+            unsaved.options.out = Some(folder);
+            save_again(app, window.label(), *unsaved)
+        }
+        Failed::Video(mut video) => {
+            let name = video.output.file_name().ok_or("파일 이름이 없습니다")?;
+            video.output = folder.join(name);
+            save_video(app, window.label(), &video)
+        }
+    }
+}
+
+/// 저장하지 못한 녹화의 임시 파일을 폴더에서 보여 준다.
+#[tauri::command(async)]
+pub fn reveal_unsaved(window: WebviewWindow, notices: State<'_, Notices>) -> Result<(), String> {
+    match unsaved_of(&window, &notices)? {
+        Failed::Video(video) => {
+            kcapture_platform::reveal_file(&video.temp).map_err(|e| e.to_string())
+        }
+        Failed::Image(_) => Err("임시 파일이 없습니다".to_owned()),
+    }
 }
 
 #[tauri::command(async)]
 pub fn copy_failed(window: WebviewWindow, notices: State<'_, Notices>) -> Result<(), String> {
-    let unsaved = unsaved_of(&window, &notices)?;
-    kcapture_platform::copy_image(&unsaved.frame).map_err(|e| e.to_string())
+    match unsaved_of(&window, &notices)? {
+        Failed::Image(unsaved) => {
+            kcapture_platform::copy_image(&unsaved.frame).map_err(|e| e.to_string())
+        }
+        Failed::Video(_) => Err("영상은 클립보드에 복사하지 않습니다".to_owned()),
+    }
 }
 
 #[tauri::command]
@@ -360,4 +474,23 @@ pub fn close_window(window: WebviewWindow) {
     let app = window.app_handle().clone();
     destroy(&app, window.label());
     quit_if_once(&app, 1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_wanted_name_unless_it_is_taken() {
+        let folder = std::env::temp_dir().join(format!("kcapture-저장실패-{}", std::process::id()));
+        assert!(std::fs::create_dir_all(&folder).is_ok());
+        let wanted = folder.join("녹화.mp4");
+        assert_eq!(free_output(&wanted), Some(wanted.clone()));
+        assert!(std::fs::write(&wanted, "x").is_ok());
+        let next = free_output(&wanted);
+        assert!(next.is_some_and(|p| p != wanted && p.parent() == Some(folder.as_path())));
+        assert!(writable(&folder));
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(!writable(&folder));
+    }
 }

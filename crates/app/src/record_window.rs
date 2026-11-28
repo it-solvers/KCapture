@@ -512,9 +512,9 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
         println!("녹화를 취소했습니다");
         return Ok(());
     }
-    let temp = options.temp.clone();
+    let (temp, output) = (options.temp.clone(), options.output.clone());
     let recorder = Recorder::start(source, options, overlay)?;
-    let mut watch = record_safety::Watch::new(info.id.0, temp);
+    let mut watch = record_safety::Watch::new(info.id.0, temp.clone());
     // 녹화하는 동안에는 OS가 끝내기 전에 먼저 묻게 한다. 끝나면 되돌린다.
     let _guard = QuitGuard::new(app);
     let mut discard = false;
@@ -564,7 +564,11 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
     }
     progress.phase = Phase::Saving;
     publish(app, progress);
-    let outcome = recorder.stop()?;
+    let stopped = recorder.stop();
+    if stopped.is_err() {
+        // 저장 실패 안내를 볼 수 있도록 끝내기를 그만둔다.
+        keep_running(app);
+    }
     if let Some(saved) = lock(&app.state::<Recording>().0)
         .as_mut()
         .and_then(|a| a.saved.take())
@@ -572,6 +576,26 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
         // 기다리기를 끝냈으면 받는 쪽이 없어도 된다.
         let _ = saved.send(());
     }
+    let outcome = match stopped {
+        Ok(outcome) => outcome,
+        Err(e) if discard => {
+            // 버리기로 한 녹화다. 임시 파일이 없으면 지울 것도 없다.
+            let _ = std::fs::remove_file(&temp);
+            println!("저장하지 않고 끝냈습니다: {e}");
+            return Ok(());
+        }
+        Err(e) if std::fs::metadata(&temp).is_ok_and(|m| m.len() > 0) => {
+            let video = notify::UnsavedVideo {
+                temp,
+                output,
+                notify: settings.save.notify_after_save,
+            };
+            notify::show_video_failure(app, &e.to_string(), video);
+            return Ok(());
+        }
+        // 남은 것이 없으면 다시 저장할 수 없으므로 오류만 알린다.
+        Err(e) => return Err(e.into()),
+    };
     if discard {
         std::fs::remove_file(&outcome.path)?;
         println!("저장하지 않고 끝냈습니다");
@@ -619,6 +643,13 @@ fn show_in_dock(app: &AppHandle, shown: bool) {
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (app, shown);
+}
+
+/// 녹화를 마친 뒤에도 프로그램을 끄지 않게 한다.
+fn keep_running(app: &AppHandle) {
+    if let Some(active) = lock(&app.state::<Recording>().0).as_mut() {
+        active.quit = false;
+    }
 }
 
 /// 저장 결과를 알린다.

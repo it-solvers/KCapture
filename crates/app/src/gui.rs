@@ -124,6 +124,7 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
             notify::retry_save,
             notify::save_elsewhere,
             notify::copy_failed,
+            notify::reveal_unsaved,
             notify::close_window,
             settings_window::settings_view,
             settings_window::settings_change,
