@@ -138,15 +138,13 @@ function fixedRow(name, desc, value, key) {
 
 function scrollTab({ scroll }) {
   return [
-    row('스크롤 방식', '자동이 안 되는 환경에서는 수동으로 바뀝니다',
-      segment(scroll.mode, [['auto', '자동 우선'], ['manual', '수동만']], (v) => change('scroll_mode', v))),
     row('최대 높이', '넘으면 멈추고 여러 장으로 나눠 저장할지 묻습니다',
       number('최대 높이', scroll.max_height, 1000000, 'max_height'), unit('픽셀')),
     fixedRow('위쪽 고정 영역(메뉴 막대 등)', '스크롤해도 움직이지 않는 부분입니다. 자동 감지가 틀리면 직접 입력하세요', scroll.fixed_top, 'fixed_top'),
     fixedRow('아래쪽 고정 영역', '', scroll.fixed_bottom, 'fixed_bottom'),
     row('화면이 멈출 때까지 최대 대기', '시간이 지나면 그대로 진행합니다',
       number('최대 대기', scroll.settle_timeout_secs, 600, 'settle_timeout_secs'), unit('초')),
-    row('한 번에 스크롤하는 양', '처음 한 번 실제 이동량을 재서 맞춥니다', unit('자동(영역의 70~80%)')),
+    row('한 번에 스크롤하는 양', '"다음 쪽"을 한 번 누를 때 내려가는 양입니다', unit('영역 높이의 60%')),
   ];
 }
 

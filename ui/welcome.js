@@ -82,7 +82,7 @@ function intro() {
 }
 
 function permissionCard(number, name, granted, optional, desc, grantedDesc, kind) {
-  const badge = granted ? ['badge ok', '허용됨'] : optional ? ['badge', '선택'] : ['badge need', '허용 필요'];
+  const badge = granted ? ['badge ok', '허용됨'] : optional ? ['badge', kind === 'accessibility' ? '스크롤 캡처에 필요' : '선택'] : ['badge need', '허용 필요'];
   return el('div', { className: 'card' },
     el('div', { className: 'number', textContent: String(number) }),
     el('div', { className: 'grow' },
