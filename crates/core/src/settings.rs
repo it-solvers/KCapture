@@ -218,6 +218,41 @@ pub enum VideoQuality {
     High,
 }
 
+/// 영상에 그릴 커서 모양.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CursorShape {
+    /// OS의 커서 모양 그대로. 상황에 따라 바뀌며 색은 바꾸지 않는다.
+    #[default]
+    System,
+    /// 화살표.
+    Arrow,
+    /// 화살표와 둘레의 강조 원.
+    Halo,
+    /// 동그라미.
+    Dot,
+}
+
+/// 커서 색. [`CursorShape::System`]에는 적용하지 않는다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CursorColor {
+    /// 검정.
+    Black,
+    /// 흰색.
+    White,
+    /// 노랑.
+    #[default]
+    Yellow,
+    /// 빨강.
+    Red,
+    /// 파랑.
+    Blue,
+}
+
+/// 커서 크기의 허용 범위(백분율).
+pub const CURSOR_SIZES: std::ops::RangeInclusive<u32> = 100..=400;
+
 /// 영상 녹화 설정.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -237,8 +272,12 @@ pub struct VideoSettings {
     pub show_cursor: bool,
     /// 클릭 효과 표시 여부.
     pub show_clicks: bool,
-    /// 시작 전 5초 카운트다운 여부.
-    pub countdown: bool,
+    /// 커서 모양.
+    pub cursor_shape: CursorShape,
+    /// 커서 색.
+    pub cursor_color: CursorColor,
+    /// 커서 크기(OS 커서에 대한 백분율).
+    pub cursor_size: u32,
 }
 
 impl Default for VideoSettings {
@@ -251,7 +290,9 @@ impl Default for VideoSettings {
             microphone: false,
             show_cursor: true,
             show_clicks: true,
-            countdown: true,
+            cursor_shape: CursorShape::default(),
+            cursor_color: CursorColor::default(),
+            cursor_size: 200,
         }
     }
 }
@@ -344,6 +385,9 @@ impl Settings {
         }
         if self.save.file_name_pattern.trim().is_empty() {
             return Err(SettingsError::Invalid("파일명 규칙을 입력하세요"));
+        }
+        if !CURSOR_SIZES.contains(&self.video.cursor_size) {
+            return Err(SettingsError::Invalid("커서 크기는 100~400%여야 합니다"));
         }
         if self.scroll.settle_timeout_secs == 0 {
             return Err(SettingsError::Invalid(

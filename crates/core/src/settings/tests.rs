@@ -54,7 +54,7 @@ fn saved_settings_load_again() {
     assert_eq!(Settings::load(&dir.file()).unwrap(), settings);
 
     // 기존 파일을 덮어써도 된다.
-    settings.video.countdown = false;
+    settings.video.cursor_size = 300;
     settings.save(&dir.file()).unwrap();
     assert_eq!(Settings::load(&dir.file()).unwrap(), settings);
 }

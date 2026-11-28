@@ -5,6 +5,8 @@ const { invoke } = window.__TAURI__.core;
 const appWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
 const $ = (id) => document.getElementById(id);
 
+let waiting = false;
+
 const send = (command) => invoke('record_command', { command }).catch(console.error);
 
 function clock(seconds) {
@@ -15,13 +17,13 @@ function clock(seconds) {
 }
 
 function render(progress) {
-  const countdown = progress.phase === 'countdown';
+  waiting = progress.phase === 'waiting';
   const saving = progress.phase === 'saving';
   document.body.classList.toggle('paused', progress.paused);
-  $('time').textContent = countdown ? '곧 시작' : saving ? '저장 중…' : clock(progress.seconds);
-  $('pause').hidden = countdown;
-  $('stop').hidden = countdown;
-  $('cancel').hidden = !countdown;
+  $('time').textContent = saving ? '저장 중…' : clock(progress.seconds);
+  // SVG가 아닌 요소와 단추는 hidden 속성으로 감춘다.
+  for (const id of ['start', 'cursor', 'cancel']) $(id).hidden = !waiting;
+  for (const id of ['dot', 'time', 'pause', 'stop']) $(id).hidden = waiting;
   $('pause').disabled = saving;
   $('stop').disabled = saving;
   const label = progress.paused ? '계속 녹화' : '일시정지';
@@ -31,9 +33,15 @@ function render(progress) {
   $('resume-icon').toggleAttribute('hidden', !progress.paused);
 }
 
+$('start').addEventListener('click', () => send('start'));
+$('cursor').addEventListener('click', () => invoke('record_cursor').catch(console.error));
 $('pause').addEventListener('click', () => send('pause'));
 $('stop').addEventListener('click', () => send('stop'));
 $('cancel').addEventListener('click', () => send('stop'));
+// 이 창을 누른 뒤의 Esc는 시작 전 취소다. 다른 프로그램의 Esc는 가져가지 않는다.
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && waiting) send('stop');
+});
 
 appWindow.listen('record-progress', (event) => render(event.payload));
 invoke('record_view').then((view) => render(view.progress));

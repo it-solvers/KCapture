@@ -1,14 +1,13 @@
-// 녹화 영역 바깥의 테두리와 시작 전 숫자를 그린다. 클릭은 아래 창으로 넘어간다.
+// 녹화 영역 바깥의 테두리. 클릭은 아래 창으로 넘어간다.
 'use strict';
 
 const { invoke } = window.__TAURI__.core;
 const appWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
 const region = document.getElementById('region');
-const count = document.getElementById('count');
 
 function render(progress) {
-  count.hidden = progress.phase !== 'countdown' || !progress.count;
-  count.textContent = progress.count;
+  // 시작 전에는 점선으로 아직 녹화하지 않음을 알린다.
+  region.classList.toggle('waiting', progress.phase === 'waiting');
   region.classList.toggle('paused', progress.paused);
 }
 

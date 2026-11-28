@@ -8,8 +8,10 @@ mod engine;
 mod error;
 mod ffmpeg;
 mod pacer;
+mod shapes;
 
 pub use decor::{Pointer, PointerSource, RippleSize, Sprite};
 pub use engine::{Options, Outcome, Overlay, Recorder, Status};
 pub use error::RecordError;
 pub use ffmpeg::{crf, find_ffmpeg, recover, temp_path};
+pub use shapes::shape_sprite;

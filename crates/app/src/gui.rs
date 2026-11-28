@@ -109,6 +109,7 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
             record_window::record_view,
             record_window::record_drawn,
             record_window::record_command,
+            record_window::record_cursor,
             library_window::library_record,
             scroll_window::scroll_view,
             scroll_window::scroll_drawn,

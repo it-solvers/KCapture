@@ -3,12 +3,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use kcapture_core::settings::{CursorShape, VideoSettings};
 use kcapture_core::{MonitorInfo, Rect};
 use kcapture_platform::{click_count, cursor_image, pointer_position};
-use kcapture_record::{Pointer, PointerSource, RippleSize, Sprite};
+use kcapture_record::{Pointer, PointerSource, RippleSize, Sprite, shape_sprite};
 
-/// 영상의 커서를 화면의 커서보다 이만큼 크게 그린다.
-const CURSOR_SCALE: f64 = 2.0;
 /// 클릭 원의 처음과 마지막 반지름(화면 좌표).
 const RIPPLE: (f64, f64) = (10.0, 34.0);
 /// 커서 모양(화살표, 글자 입력 등)을 다시 읽는 간격.
@@ -23,6 +22,10 @@ pub struct ScreenPointer {
     region: Rect,
     show_cursor: bool,
     show_clicks: bool,
+    /// 화면 좌표 1에 해당하는 커서 그림의 픽셀 수.
+    cursor_scale: f64,
+    /// OS 커서 모양을 따라간다. 아니면 처음에 만든 그림을 계속 쓴다.
+    follow_system: bool,
     clicks: u32,
     cursor: Option<Arc<Sprite>>,
     read_at: Option<Instant>,
@@ -39,20 +42,19 @@ fn to_frame(point: (f64, f64), origin: (f64, f64), scale: f64, region: Rect) -> 
 
 impl ScreenPointer {
     /// 설정에서 커서와 클릭 효과를 모두 껐으면 `None`이다.
-    pub fn new(
-        info: &MonitorInfo,
-        region: Rect,
-        show_cursor: bool,
-        show_clicks: bool,
-    ) -> Option<Self> {
-        (show_cursor || show_clicks).then(|| Self {
+    pub fn new(info: &MonitorInfo, region: Rect, video: &VideoSettings) -> Option<Self> {
+        let cursor_scale = info.scale * f64::from(video.cursor_size) / 100.0;
+        let chosen = shape_sprite(video.cursor_shape, video.cursor_color, cursor_scale);
+        (video.show_cursor || video.show_clicks).then(|| Self {
             origin: info.origin,
             scale: info.scale,
             region,
-            show_cursor,
-            show_clicks,
+            show_cursor: video.show_cursor,
+            show_clicks: video.show_clicks,
+            cursor_scale,
+            follow_system: video.cursor_shape == CursorShape::System,
             clicks: click_count(),
-            cursor: None,
+            cursor: chosen.map(Arc::new),
             read_at: None,
         })
     }
@@ -66,10 +68,10 @@ impl ScreenPointer {
     }
 
     fn shape(&mut self) -> Option<Arc<Sprite>> {
-        if self.read_at.is_none_or(|t| t.elapsed() >= SHAPE_REFRESH) {
+        if self.follow_system && self.read_at.is_none_or(|t| t.elapsed() >= SHAPE_REFRESH) {
             self.read_at = Some(Instant::now());
             // 읽지 못하면 직전 모양을 계속 쓴다.
-            if let Some(image) = cursor_image(self.scale * CURSOR_SCALE) {
+            if let Some(image) = cursor_image(self.cursor_scale) {
                 self.cursor = Some(Arc::new(Sprite {
                     width: image.width,
                     height: image.height,

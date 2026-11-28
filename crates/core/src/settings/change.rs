@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use super::{
-    FrameRate, ImageFormat, Onboarding, ScrollMode, Settings, SettingsError, VideoQuality,
+    CursorColor, CursorShape, FrameRate, ImageFormat, Onboarding, ScrollMode, Settings,
+    SettingsError, VideoQuality,
 };
 
 /// 단축키를 바꿀 기능.
@@ -58,8 +59,12 @@ pub enum SettingChange {
     ShowCursor(bool),
     /// 클릭 효과.
     ShowClicks(bool),
-    /// 카운트다운.
-    Countdown(bool),
+    /// 커서 모양.
+    CursorShape(CursorShape),
+    /// 커서 색.
+    CursorColor(CursorColor),
+    /// 커서 크기(백분율).
+    CursorSize(u32),
     /// 스크롤 방식.
     ScrollMode(ScrollMode),
     /// 최대 높이.
@@ -98,7 +103,9 @@ impl Settings {
             SettingChange::Microphone(v) => video.microphone = v,
             SettingChange::ShowCursor(v) => video.show_cursor = v,
             SettingChange::ShowClicks(v) => video.show_clicks = v,
-            SettingChange::Countdown(v) => video.countdown = v,
+            SettingChange::CursorShape(v) => video.cursor_shape = v,
+            SettingChange::CursorColor(v) => video.cursor_color = v,
+            SettingChange::CursorSize(v) => video.cursor_size = v,
             SettingChange::ScrollMode(v) => scroll.mode = v,
             SettingChange::MaxHeight(v) => scroll.max_height = v,
             SettingChange::FixedTop(v) => scroll.fixed_top = v,
@@ -152,6 +159,7 @@ mod tests {
         let mut s = Settings::default();
         for bad in [
             SettingChange::JpegQuality(0),
+            SettingChange::CursorSize(50),
             SettingChange::MaxHeight(0),
             SettingChange::SettleTimeoutSecs(0),
             SettingChange::FileNamePattern("  ".to_owned()),

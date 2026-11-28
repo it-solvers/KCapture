@@ -1,4 +1,4 @@
-//! 영상 녹화 화면(F7): 카운트다운, 영역 바깥의 빨간 테두리, 작은 조작 단추.
+//! 영상 녹화 화면(F7): 시작 대기, 영역 바깥의 빨간 테두리, 작은 조작 단추, 커서 선택.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -17,7 +17,6 @@ use tauri::{
     AppHandle, Emitter, LogicalPosition, Manager, State, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::overlay_window::{self, raise, region_in_view};
 use crate::record_pointer::ScreenPointer;
@@ -26,36 +25,39 @@ use crate::{gui, library_window, notify, select, tray};
 
 const BORDER: &str = "record-border";
 const BAR: &str = "record-bar";
+/// 커서를 고르는 창.
+const CURSOR: &str = "record-cursor";
 /// 조작 단추 창의 크기(화면 좌표).
 const BAR_SIZE: (f64, f64) = (240.0, 56.0);
+/// 커서를 고르는 창의 크기.
+const CURSOR_SIZE: (f64, f64) = (340.0, 300.0);
 /// 영역과 단추 사이.
 const GAP: f64 = 8.0;
 /// 화면이 그려지기를 기다리는 최대 시간.
 const DRAW_WAIT: Duration = Duration::from_millis(1500);
 /// 녹화 상태를 확인하는 간격.
 const POLL: Duration = Duration::from_millis(200);
-/// 시작 전에 세는 수.
-const COUNTDOWN: u8 = 5;
-/// 카운트다운을 취소하는 키. 녹화 중에는 쓰지 않는다.
-const CANCEL_KEY: &str = "Escape";
-
 /// 단추와 단축키에서 보내는 요청.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RecordCommand {
+    /// 기다리는 중이면 녹화를 시작한다.
+    Start,
     /// 일시정지하거나 이어서 녹화한다.
     Pause,
     /// 끝내고 저장한다. 시작 전이면 취소한다.
     Stop,
+    /// 녹화 단축키. 시작 전이면 시작하고, 녹화 중이면 끝낸다.
+    Toggle,
 }
 
 /// 녹화 단계.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Phase {
-    /// 시작 전.
+    /// 시작을 기다리는 중.
     #[default]
-    Countdown,
+    Waiting,
     /// 녹화 중(일시정지 포함).
     Recording,
     /// 저장하는 중.
@@ -66,8 +68,6 @@ pub enum Phase {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct Progress {
     pub phase: Phase,
-    /// 카운트다운의 남은 수.
-    count: u8,
     /// 일시정지를 뺀 녹화 시간(초).
     pub seconds: u64,
     pub paused: bool,
@@ -151,10 +151,7 @@ pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, selectors: Vec<Stri
     let (messages, receiver) = channel();
     let view = RecordView {
         region: region_in_view(&info, rect),
-        progress: Progress {
-            count: COUNTDOWN,
-            ..Progress::default()
-        },
+        progress: Progress::default(),
     };
     {
         let state = app.state::<Recording>();
@@ -245,7 +242,7 @@ fn close(app: &AppHandle) -> bool {
     let quit = lock(&app.state::<Recording>().0)
         .take()
         .is_some_and(|a| a.quit);
-    for label in [BORDER, BAR] {
+    for label in [BORDER, BAR, CURSOR] {
         if let Some(window) = app.get_webview_window(label) {
             // 이미 닫히는 중이면 실패해도 된다.
             let _ = window.destroy();
@@ -267,38 +264,17 @@ fn publish(app: &AppHandle, progress: Progress) {
     tray::show_recording(app);
 }
 
-/// [`COUNTDOWN`]초를 센다. 그동안 취소하면 거짓이다.
-fn count_down(app: &AppHandle, mut progress: Progress, messages: &Receiver<Message>) -> bool {
-    let registered = app
-        .global_shortcut()
-        .on_shortcut(CANCEL_KEY, |app, _, event| {
-            if event.state == ShortcutState::Pressed {
-                send(app, RecordCommand::Stop);
-            }
-        });
-    // 등록하지 못해도 취소 단추와 녹화 단축키로 취소할 수 있다.
-    if let Err(e) = registered {
-        eprintln!("{CANCEL_KEY} 키를 등록하지 못했습니다: {e}");
-    }
-    let mut go = true;
-    'count: for count in (1..=COUNTDOWN).rev() {
-        progress.count = count;
-        publish(app, progress);
-        let until = Instant::now() + Duration::from_secs(1);
-        while let Some(left) = until.checked_duration_since(Instant::now()) {
-            match messages.recv_timeout(left) {
-                Ok(Message::Command(RecordCommand::Stop)) | Err(RecvTimeoutError::Disconnected) => {
-                    go = false;
-                    break 'count;
-                }
-                Ok(_) => {}
-                Err(RecvTimeoutError::Timeout) => break,
-            }
+/// 시작 요청을 기다린다. 취소하면 거짓이다.
+///
+/// 보던 프로그램을 조작할 수 있도록 이때는 녹화 단축키 말고는 키를 가져가지 않는다.
+fn wait_for_start(messages: &Receiver<Message>) -> bool {
+    loop {
+        match messages.recv() {
+            Ok(Message::Command(RecordCommand::Start | RecordCommand::Toggle)) => return true,
+            Ok(Message::Command(RecordCommand::Stop)) | Err(_) => return false,
+            Ok(Message::Command(RecordCommand::Pause) | Message::Drawn) => {}
         }
     }
-    // 다른 프로그램이 키를 다시 받도록 반드시 푼다.
-    let _ = app.global_shortcut().unregister(CANCEL_KEY);
-    go
 }
 
 /// 저장 폴더에서 아직 쓰지 않은 파일 이름으로 녹화 설정을 만든다.
@@ -336,38 +312,38 @@ fn record(
     view: RecordView,
     messages: &Receiver<Message>,
 ) -> anyhow::Result<()> {
-    let settings = Settings::load(&default_config_path()?)?;
-    // 카운트다운 뒤에 실패를 알리지 않도록 먼저 확인한다.
+    // 시작 단추를 누른 뒤에 실패를 알리지 않도록 먼저 확인한다.
     let ffmpeg = find_ffmpeg()?;
     let mut progress = view.progress;
-    if settings.video.countdown && !count_down(app, progress, messages) {
+    publish(app, progress);
+    if !wait_for_start(messages) {
         println!("녹화를 취소했습니다");
         return Ok(());
     }
+    if let Some(window) = app.get_webview_window(CURSOR) {
+        // 이미 닫히는 중이면 실패해도 된다.
+        let _ = window.destroy();
+    }
+    // 기다리는 동안 바꾼 커서 설정까지 읽는다.
+    let settings = Settings::load(&default_config_path()?)?;
     let options = options(&settings, ffmpeg)?;
     let target = CaptureTarget::Region {
         monitor: info.id,
         rect,
     };
     let source = system_capturer().watch_at(&target, options.fps)?;
-    let overlay = ScreenPointer::new(
-        info,
-        rect,
-        settings.video.show_cursor,
-        settings.video.show_clicks,
-    )
-    .map(|pointer| Overlay {
+    let overlay = ScreenPointer::new(info, rect, &settings.video).map(|pointer| Overlay {
         ripple: pointer.ripple_size(),
         pointer: Box::new(pointer),
     });
     let recorder = Recorder::start(source, options, overlay)?;
     progress.phase = Phase::Recording;
-    progress.count = 0;
     publish(app, progress);
     while !recorder.is_finished() {
         let mut next = progress;
         match messages.recv_timeout(POLL) {
-            Ok(Message::Command(RecordCommand::Stop)) | Err(RecvTimeoutError::Disconnected) => {
+            Ok(Message::Command(RecordCommand::Stop | RecordCommand::Toggle))
+            | Err(RecvTimeoutError::Disconnected) => {
                 break;
             }
             Ok(Message::Command(RecordCommand::Pause)) => {
@@ -378,7 +354,8 @@ fn record(
                     recorder.resume();
                 }
             }
-            Ok(Message::Drawn) | Err(RecvTimeoutError::Timeout) => {}
+            Ok(Message::Command(RecordCommand::Start) | Message::Drawn)
+            | Err(RecvTimeoutError::Timeout) => {}
         }
         next.seconds = recorder.status().elapsed.as_secs();
         if next != progress {
@@ -417,6 +394,68 @@ fn report(app: &AppHandle, settings: &Settings, outcome: &Outcome) {
     }
 }
 
+/// 커서를 고르는 창의 위치. 단추 위에 두고, 자리가 없으면 아래에 둔다.
+fn cursor_position(bar: (f64, f64), screen: (f64, f64)) -> (f64, f64) {
+    let (width, height) = CURSOR_SIZE;
+    let left = (bar.0 + BAR_SIZE.0 - width).clamp(0.0, (screen.0 - width).max(0.0));
+    let above = bar.1 - height - GAP;
+    let top = if above >= 0.0 {
+        above
+    } else {
+        (bar.1 + BAR_SIZE.1 + GAP).min((screen.1 - height).max(0.0))
+    };
+    (left, top)
+}
+
+/// 커서를 고르는 창을 열거나 닫는다. 녹화를 시작하기 전에만 연다.
+#[tauri::command]
+pub async fn record_cursor(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(CURSOR) {
+        return window.destroy().map_err(|e| e.to_string());
+    }
+    if progress(&app).is_none_or(|p| p.phase != Phase::Waiting) {
+        return Ok(());
+    }
+    let bar = app
+        .get_webview_window(BAR)
+        .ok_or("녹화 조작 단추가 없습니다")?;
+    let monitor = bar
+        .current_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or("모니터를 찾지 못했습니다")?;
+    let scale = monitor.scale_factor();
+    let origin = monitor.position().to_logical::<f64>(scale);
+    let screen = monitor.size().to_logical::<f64>(scale);
+    let at = bar
+        .outer_position()
+        .map_err(|e| e.to_string())?
+        .to_logical::<f64>(scale);
+    let (left, top) = cursor_position(
+        (at.x - origin.x, at.y - origin.y),
+        (screen.width, screen.height),
+    );
+    let place = LogicalPosition::new(origin.x + left, origin.y + top);
+    let page = WebviewUrl::App("record-cursor.html".into());
+    let window = WebviewWindowBuilder::new(&app, CURSOR, page)
+        .title("K캡처 커서 선택")
+        .position(place.x, place.y)
+        .inner_size(CURSOR_SIZE.0, CURSOR_SIZE.1)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .accept_first_mouse(true)
+        .focused(false)
+        .build()
+        .map_err(|e| e.to_string())?;
+    raise(&window, place, Some(2)).map_err(|e| e.to_string())?;
+    // `raise`는 창을 숨긴 채 옮기므로 다시 보이게 한다.
+    overlay_window::swap(&app, Vec::new(), [CURSOR, BAR]);
+    Ok(())
+}
+
 /// 테두리가 화면에 그려졌다.
 #[tauri::command]
 pub fn record_drawn(recording: State<'_, Recording>) {
@@ -444,6 +483,13 @@ pub fn record_command(app: AppHandle, command: RecordCommand) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_panel_opens_above_the_bar_or_below() {
+        let screen = (1500.0, 900.0);
+        assert_eq!(cursor_position((660.0, 508.0), screen), (560.0, 200.0));
+        assert_eq!(cursor_position((0.0, 100.0), screen), (0.0, 164.0));
+    }
 
     #[test]
     fn bar_stays_outside_the_recorded_area_when_possible() {

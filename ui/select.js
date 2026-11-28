@@ -268,8 +268,8 @@ async function start() {
   $('record').hidden = info.purpose === 'record';
   if (info.purpose !== 'shot') {
     // 영역을 정한 뒤 저장하지 않고 스크롤 캡처나 녹화를 시작한다.
-    $('shot').textContent = info.purpose === 'scroll' ? '스크롤 캡처 시작' : '● 녹화 시작';
-    $('hint').querySelector('b').textContent = 'Space 또는 Enter 시작';
+    $('shot').textContent = info.purpose === 'scroll' ? '스크롤 캡처 시작' : '● 녹화 준비';
+    $('hint').querySelector('b').textContent = info.purpose === 'scroll' ? 'Space 또는 Enter 시작' : 'Space 또는 Enter 다음';
   }
   placeInfo(null);
   $('cards').replaceChildren(...info.monitors.map((m) => {

@@ -80,6 +80,8 @@ impl Action {
 /// 평소 메뉴에는 없지만 단축키는 받는 일. (일, 이름)
 const HIDDEN_KEYS: [(Action, &str); 1] = [(Action::Pause, "녹화 일시정지·계속")];
 
+/// 녹화를 시작하기 전의 취소 메뉴.
+const CANCEL_ID: &str = "cancel-record";
 /// 메뉴에 보여 주는 최근 파일 수.
 const RECENT: usize = 2;
 const RECENT_PREFIX: &str = "recent:";
@@ -136,7 +138,7 @@ fn perform(app: &AppHandle, action: Action) {
     // 녹화 중에는 녹화 키만 받고, 다른 캡처는 시작하지 않는다.
     if record_window::is_active(app) {
         match action {
-            Action::Record => record_window::send(app, RecordCommand::Stop),
+            Action::Record => record_window::send(app, RecordCommand::Toggle),
             Action::Pause => record_window::send(app, RecordCommand::Pause),
             _ => {}
         }
@@ -217,7 +219,8 @@ fn build_menu(app: &AppHandle, keys: &HotkeySettings) -> tauri::Result<Menu<taur
 /// 녹화 중 메뉴의 글. 시간이 바뀌어도 열린 메뉴가 닫히지 않도록 글만 고친다.
 struct RecordingMenu {
     title: MenuItem<tauri::Wry>,
-    pause: MenuItem<tauri::Wry>,
+    /// 시작을 기다리는 중에는 없다.
+    pause: Option<MenuItem<tauri::Wry>>,
 }
 
 /// 녹화 중이면 그 메뉴를 담는다.
@@ -237,6 +240,7 @@ fn clock(seconds: u64) -> String {
 fn build_recording_menu(
     app: &AppHandle,
     keys: &HotkeySettings,
+    waiting: bool,
 ) -> tauri::Result<(Menu<tauri::Wry>, RecordingMenu)> {
     let menu = Menu::new(app)?;
     let item = |id: &str, text: &str, enabled: bool, key: Option<&str>| {
@@ -244,15 +248,18 @@ fn build_recording_menu(
             .or_else(|_| MenuItem::with_id(app, id, text, enabled, None::<&str>))
     };
     let title = item("recording", "● 녹화 중", false, None)?;
-    let pause = item("pause", "일시정지", true, Some(&keys.pause_record))?;
     menu.append(&title)?;
-    menu.append(&pause)?;
-    menu.append(&item(
-        "record",
-        "■ 정지하고 저장",
-        true,
-        Some(&keys.record),
-    )?)?;
+    let pause = if waiting {
+        menu.append(&item("record", "● 녹화 시작", true, Some(&keys.record))?)?;
+        menu.append(&item(CANCEL_ID, "녹화 취소", true, None)?)?;
+        None
+    } else {
+        let pause = item("pause", "일시정지", true, Some(&keys.pause_record))?;
+        menu.append(&pause)?;
+        let stop = item("record", "■ 정지하고 저장", true, Some(&keys.record))?;
+        menu.append(&stop)?;
+        Some(pause)
+    };
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     for (id, text) in [
         ("region", "영역 선택 캡처"),
@@ -269,7 +276,12 @@ fn build_recording_menu(
         Some(&keys.open_library),
     )?)?;
     menu.append(&item("settings", "설정…", true, Some("CmdOrCtrl+,"))?)?;
-    menu.append(&item("quit", "녹화 저장 후 K캡처 종료", true, None)?)?;
+    let quit = if waiting {
+        "K캡처 종료"
+    } else {
+        "녹화 저장 후 K캡처 종료"
+    };
+    menu.append(&item("quit", quit, true, None)?)?;
     Ok((menu, RecordingMenu { title, pause }))
 }
 
@@ -285,8 +297,9 @@ fn set_menu(app: &AppHandle, keys: &HotkeySettings) -> tauri::Result<()> {
     let Some(tray) = app.tray_by_id("main") else {
         return Ok(());
     };
-    let recording = if record_window::is_active(app) {
-        let (menu, parts) = build_recording_menu(app, keys)?;
+    let recording = if let Some(progress) = record_window::progress(app) {
+        let waiting = progress.phase == Phase::Waiting;
+        let (menu, parts) = build_recording_menu(app, keys, waiting)?;
         tray.set_menu(Some(menu))?;
         Some(parts)
     } else {
@@ -318,13 +331,17 @@ fn update_recording(app: &AppHandle) -> tauri::Result<()> {
         return Ok(());
     };
     let progress = record_window::progress(app);
-    let recording = progress.filter(|p| p.phase != Phase::Countdown);
-    let shown = app
-        .try_state::<RecordingTray>()
-        .is_some_and(|s| s.0.lock().unwrap_or_else(PoisonError::into_inner).is_some());
-    // 시작하거나 끝날 때만 아이콘과 메뉴를 갈아 끼운다.
-    if shown != progress.is_some() {
-        let (icon, template) = if progress.is_some() {
+    // 지금 달린 메뉴: 평소면 `None`, 녹화 메뉴면 일시정지 줄이 있는지(녹화를 시작했는지).
+    let shown = app.try_state::<RecordingTray>().and_then(|s| {
+        s.0.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|m| m.pause.is_some())
+    });
+    let started = progress.map(|p| p.phase != Phase::Waiting);
+    // 단계가 바뀔 때만 아이콘과 메뉴를 갈아 끼운다. 빨간 아이콘은 녹화를 시작한 뒤에만 쓴다.
+    if shown != started {
+        let (icon, template) = if started == Some(true) {
             (include_bytes!("../icons/tray-record.png").as_slice(), false)
         } else {
             (include_bytes!("../icons/tray.png").as_slice(), true)
@@ -333,7 +350,9 @@ fn update_recording(app: &AppHandle) -> tauri::Result<()> {
         tray.set_icon_as_template(template)?;
         set_menu(app, &current_keys())?;
     }
-    let time = recording.map(|p| clock(p.seconds));
+    let time = progress
+        .filter(|p| p.phase != Phase::Waiting)
+        .map(|p| clock(p.seconds));
     tray.set_title(Some(time.as_deref().unwrap_or("")))?;
     if let (Some(progress), Some(state)) = (progress, app.try_state::<RecordingTray>())
         && let Some(menu) = state
@@ -343,7 +362,7 @@ fn update_recording(app: &AppHandle) -> tauri::Result<()> {
             .as_ref()
     {
         let title = match progress.phase {
-            Phase::Countdown => "녹화를 준비하는 중".to_owned(),
+            Phase::Waiting => "녹화 준비됨".to_owned(),
             Phase::Saving => "저장하는 중…".to_owned(),
             Phase::Recording if progress.paused => {
                 format!("❚❚ 일시정지 {}", clock(progress.seconds))
@@ -351,12 +370,14 @@ fn update_recording(app: &AppHandle) -> tauri::Result<()> {
             Phase::Recording => format!("● 녹화 중 {}", clock(progress.seconds)),
         };
         menu.title.set_text(title)?;
-        menu.pause.set_text(if progress.paused {
-            "계속 녹화"
-        } else {
-            "일시정지"
-        })?;
-        menu.pause.set_enabled(progress.phase == Phase::Recording)?;
+        if let Some(pause) = &menu.pause {
+            pause.set_text(if progress.paused {
+                "계속 녹화"
+            } else {
+                "일시정지"
+            })?;
+            pause.set_enabled(progress.phase == Phase::Recording)?;
+        }
     }
     Ok(())
 }
@@ -446,6 +467,10 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
         .on_menu_event(|app, event| {
             if let Some(name) = event.id().0.strip_prefix(RECENT_PREFIX) {
                 library_window::open_recent(app, name.to_owned());
+                return;
+            }
+            if event.id() == CANCEL_ID {
+                record_window::send(app, RecordCommand::Stop);
                 return;
             }
             let action = MENU

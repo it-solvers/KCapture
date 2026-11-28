@@ -122,8 +122,8 @@ function videoTab({ video }) {
       el('button', { type: 'button', className: 'btn', textContent: '기본 출력 장치 ▾', disabled: true })),
     toggleRow('마이크 녹음', '준비 중입니다', video.microphone, 'microphone'),
     toggleRow('마우스 커서 포함', '영상에는 커서를 눈에 잘 띄도록 크게 넣습니다', video.show_cursor, 'show_cursor'),
+    ...(video.show_cursor ? [row('커서 모양·색·크기', '', CursorPick.build(video, change))] : []),
     toggleRow('클릭 효과 표시', '마우스를 누를 때 커서 주위에 원이 퍼집니다. 사용 설명 영상에 유용합니다', video.show_clicks, 'show_clicks'),
-    toggleRow('시작 전 5초 카운트다운', '', video.countdown, 'countdown'),
     el('div', { className: 'notice', textContent: '저작권 보호(DRM) 영상은 검은 화면으로 녹화될 수 있습니다. 이는 운영체제와 브라우저의 제한이며 K캡처는 이를 우회하지 않습니다.' }),
   ];
 }

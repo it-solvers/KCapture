@@ -1,6 +1,6 @@
 {
   "identifier": "selector",
   "description": "영역 선택, 알림, 안내, 설정, 캡처 목록, 처음 실행 안내 창",
-  "windows": ["selector-*", "toast-*", "notice-*", "settings", "library", "welcome", "tour", "scroll-border", "scroll-bar", "record-border", "record-bar"],
+  "windows": ["selector-*", "toast-*", "notice-*", "settings", "library", "welcome", "tour", "scroll-border", "scroll-bar", "record-border", "record-bar", "record-cursor"],
   "permissions": ["core:default"]
 }
