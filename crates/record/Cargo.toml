@@ -8,6 +8,10 @@ publish.workspace = true
 name = "kcapture_record"
 
 [dependencies]
+KCapture-capture.workspace = true
+KCapture-core.workspace = true
+ffmpeg-sidecar = { version = "=2.7.0", default-features = false }
+thiserror = "2"
 
 [lints]
 workspace = true

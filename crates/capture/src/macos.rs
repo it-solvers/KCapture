@@ -41,12 +41,20 @@ impl ScreenCapturer for MacCapturer {
     }
 
     fn watch(&self, target: &CaptureTarget) -> Result<Box<dyn FrameSource>, CaptureError> {
+        self.watch_at(target, watch::DEFAULT_FPS)
+    }
+
+    fn watch_at(
+        &self,
+        target: &CaptureTarget,
+        max_fps: u32,
+    ) -> Result<Box<dyn FrameSource>, CaptureError> {
         let (id, region) = match *target {
             CaptureTarget::Monitor { id } => (id, None),
             CaptureTarget::Region { monitor, rect } => (monitor, Some(rect)),
             CaptureTarget::Window { .. } => return Err(Error::Unsupported("창 캡처").into()),
         };
-        Ok(Box::new(watch::start(id, region)?))
+        Ok(Box::new(watch::start(id, region, max_fps)?))
     }
 }
 

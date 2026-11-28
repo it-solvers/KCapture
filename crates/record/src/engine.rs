@@ -1,0 +1,264 @@
+//! 화면 수집과 인코딩을 따로 돌리는 녹화기.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use kcapture_capture::FrameSource;
+use kcapture_core::Frame;
+
+use crate::RecordError;
+use crate::ffmpeg::{Encoder, recover};
+use crate::pacer::Pacer;
+
+/// 첫 화면을 기다리는 시간.
+const FIRST_FRAME_WAIT: Duration = Duration::from_secs(5);
+/// 새 화면을 한 번 기다리는 시간. 끝내기를 알아차리는 간격이다.
+const SOURCE_WAIT: Duration = Duration::from_millis(100);
+/// 일시정지 중 수집 오류를 확인하는 간격.
+const PAUSED_WAIT: Duration = Duration::from_millis(100);
+
+/// 녹화 설정.
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// FFmpeg 실행 파일([`crate::find_ffmpeg`]).
+    pub ffmpeg: PathBuf,
+    /// 1초에 넣는 장면 수.
+    pub fps: u32,
+    /// 화질 값([`crate::crf`]).
+    pub crf: u8,
+    /// 녹화 중에 쓰는 임시 파일([`crate::temp_path`]).
+    pub temp: PathBuf,
+    /// 끝낸 뒤 저장할 파일.
+    pub output: PathBuf,
+}
+
+/// 녹화 진행 상태.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Status {
+    /// 일시정지를 뺀 녹화 시간.
+    pub elapsed: Duration,
+    /// 일시정지 중인지 여부.
+    pub paused: bool,
+    /// 영상에 넣은 장면 수.
+    pub frames: u64,
+    /// 제때 넣지 못해 앞 장면을 반복해 채운 수.
+    pub late: u64,
+}
+
+/// 녹화 결과.
+#[derive(Debug, Clone)]
+pub struct Outcome {
+    /// 저장한 파일.
+    pub path: PathBuf,
+    /// 영상 길이.
+    pub duration: Duration,
+    /// 마지막 상태.
+    pub status: Status,
+    /// 사용자가 끝낸 것이 아니라 문제가 생겨 멈췄으면 그 이유. 그때까지의 영상은 저장했다.
+    pub interrupted: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Control {
+    Pause,
+    Resume,
+    Stop,
+}
+
+/// 가장 최근 화면. 수집 쪽이 바꾸고 인코딩 쪽이 읽는다.
+struct Latest {
+    frame: Arc<Frame>,
+    error: Option<String>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// 진행 중인 녹화. 버리면 그때까지를 저장하고 끝난다.
+pub struct Recorder {
+    control: Sender<Control>,
+    status: Arc<Mutex<Status>>,
+    worker: JoinHandle<Result<Outcome, RecordError>>,
+}
+
+impl Recorder {
+    /// 첫 화면을 받아 크기를 정하고 녹화를 시작한다.
+    pub fn start(mut source: Box<dyn FrameSource>, options: Options) -> Result<Self, RecordError> {
+        let deadline = Instant::now() + FIRST_FRAME_WAIT;
+        let first = loop {
+            if let Some(frame) = source.next_frame(SOURCE_WAIT)? {
+                break frame;
+            }
+            if Instant::now() >= deadline {
+                return Err(RecordError::NoFrame);
+            }
+        };
+        let size = (first.width(), first.height());
+        if size.0 < 2 || size.1 < 2 {
+            return Err(RecordError::TooSmall);
+        }
+        if options.output.exists() {
+            return Err(RecordError::AlreadyExists(options.output));
+        }
+        for path in [&options.temp, &options.output] {
+            if let Some(folder) = path.parent() {
+                fs::create_dir_all(folder)?;
+            }
+        }
+        let encoder = Encoder::start(
+            &options.ffmpeg,
+            size,
+            options.fps,
+            options.crf,
+            &options.temp,
+        )?;
+        let latest = Arc::new(Mutex::new(Latest {
+            frame: Arc::new(first),
+            error: None,
+        }));
+        let done = Arc::new(AtomicBool::new(false));
+        let collector = {
+            let (latest, done) = (Arc::clone(&latest), Arc::clone(&done));
+            thread::spawn(move || collect(source, size, &latest, &done))
+        };
+        let (control, receiver) = channel();
+        let status = Arc::new(Mutex::new(Status::default()));
+        let shared = Arc::clone(&status);
+        let worker = thread::spawn(move || {
+            let interrupted = encode(encoder, &options, &receiver, &latest, &shared);
+            done.store(true, Ordering::SeqCst);
+            // 수집 스레드는 화면 수집을 끝낸 뒤 돌아온다.
+            let _ = collector.join();
+            let status = *lock(&shared);
+            finish(options, status, interrupted)
+        });
+        Ok(Self {
+            control,
+            status,
+            worker,
+        })
+    }
+
+    /// 잠시 멈춘다. 멈춘 시간은 영상에 들어가지 않는다.
+    pub fn pause(&self) {
+        // 이미 끝난 녹화면 받는 쪽이 없어도 된다.
+        let _ = self.control.send(Control::Pause);
+    }
+
+    /// 이어서 녹화한다.
+    pub fn resume(&self) {
+        let _ = self.control.send(Control::Resume);
+    }
+
+    /// 지금 상태.
+    pub fn status(&self) -> Status {
+        *lock(&self.status)
+    }
+
+    /// 문제가 생겨 스스로 끝났는지 여부. 그러면 [`Recorder::stop`]으로 결과를 받는다.
+    pub fn is_finished(&self) -> bool {
+        self.worker.is_finished()
+    }
+
+    /// 녹화를 끝내고 저장한다.
+    pub fn stop(self) -> Result<Outcome, RecordError> {
+        let _ = self.control.send(Control::Stop);
+        self.worker.join().map_err(|_| RecordError::Stopped)?
+    }
+}
+
+fn collect(
+    mut source: Box<dyn FrameSource>,
+    size: (u32, u32),
+    latest: &Mutex<Latest>,
+    done: &AtomicBool,
+) {
+    while !done.load(Ordering::SeqCst) {
+        let error = match source.next_frame(SOURCE_WAIT) {
+            Ok(Some(frame)) if (frame.width(), frame.height()) == size => {
+                lock(latest).frame = Arc::new(frame);
+                continue;
+            }
+            Ok(Some(_)) => "화면 크기가 바뀌었습니다".to_owned(),
+            Ok(None) => continue,
+            Err(e) => e.to_string(),
+        };
+        lock(latest).error = Some(error);
+        return;
+    }
+}
+
+/// 끝내라는 요청이 오거나 문제가 생길 때까지 장면을 넣는다. 문제가 있었으면 이유를 돌려준다.
+fn encode(
+    mut encoder: Encoder,
+    options: &Options,
+    control: &Receiver<Control>,
+    latest: &Mutex<Latest>,
+    status: &Mutex<Status>,
+) -> Option<String> {
+    let mut pacer = Pacer::new(options.fps, Instant::now());
+    let mut count = Status::default();
+    let mut stopping = false;
+    let failure = loop {
+        let (frame, error) = {
+            let latest = lock(latest);
+            (Arc::clone(&latest.frame), latest.error.clone())
+        };
+        let due = pacer.take(Instant::now());
+        if let Err(e) = (0..due).try_for_each(|_| encoder.write(frame.data())) {
+            break Some(e.to_string());
+        }
+        count.frames += due;
+        count.late += due.saturating_sub(1);
+        count.elapsed = pacer.elapsed(Instant::now());
+        count.paused = pacer.is_paused();
+        *lock(status) = count;
+        if error.is_some() || stopping {
+            break error;
+        }
+        let wait = if pacer.is_paused() {
+            PAUSED_WAIT
+        } else {
+            pacer.wait(Instant::now())
+        };
+        match control.recv_timeout(wait) {
+            Ok(Control::Pause) => pacer.pause(Instant::now()),
+            Ok(Control::Resume) => pacer.resume(Instant::now()),
+            // 끝내기 직전까지의 장면을 한 번 더 넣고 끝낸다.
+            Ok(Control::Stop) | Err(RecvTimeoutError::Disconnected) => stopping = true,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+    };
+    // 인코더가 실패했으면 그 이유가 더 자세하다.
+    match encoder.finish() {
+        Ok(()) => failure,
+        Err(e) => Some(e.to_string()),
+    }
+}
+
+fn finish(
+    options: Options,
+    status: Status,
+    interrupted: Option<String>,
+) -> Result<Outcome, RecordError> {
+    // 문제가 있었어도 임시 파일에 남은 만큼은 저장한다.
+    if let Err(e) = recover(&options.ffmpeg, &options.temp, &options.output) {
+        return Err(match interrupted {
+            Some(reason) => RecordError::Encoder(reason),
+            None => e,
+        });
+    }
+    let duration = Duration::from_secs_f64(status.frames as f64 / f64::from(options.fps.max(1)));
+    Ok(Outcome {
+        path: options.output,
+        duration,
+        status,
+        interrupted,
+    })
+}

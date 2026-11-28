@@ -31,6 +31,18 @@ pub trait ScreenCapturer {
     ///
     /// 커서와 이 프로그램의 창은 넣지 않는다. 돌려받은 값을 버리면 수집이 끝난다.
     fn watch(&self, target: &CaptureTarget) -> Result<Box<dyn FrameSource>, CaptureError>;
+
+    /// [`ScreenCapturer::watch`]와 같되 1초에 받는 최대 프레임 수를 정한다. 영상 녹화에 쓴다.
+    ///
+    /// 속도를 정할 수 없는 구현은 기본 속도로 받는다.
+    fn watch_at(
+        &self,
+        target: &CaptureTarget,
+        max_fps: u32,
+    ) -> Result<Box<dyn FrameSource>, CaptureError> {
+        let _ = max_fps;
+        self.watch(target)
+    }
 }
 
 /// 현재 OS의 화면 수집 구현을 돌려준다.

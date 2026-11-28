@@ -1,0 +1,183 @@
+//! 가짜 화면으로 실제 FFmpeg를 돌려 보는 시험. FFmpeg가 없으면 건너뛴다.
+#![allow(clippy::unwrap_used)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use kcapture_capture::{CaptureError, FrameSource};
+use kcapture_core::{Frame, PixelFormat};
+use kcapture_record::{Options, RecordError, Recorder, find_ffmpeg, recover};
+
+/// 한 번만 화면을 주고 이후에는 바뀌지 않는 화면. `fail_after`가 지나면 오류를 낸다.
+struct Still {
+    size: (u32, u32),
+    sent: bool,
+    started: Instant,
+    fail_after: Option<Duration>,
+}
+
+impl Still {
+    fn boxed(width: u32, height: u32, fail_after: Option<Duration>) -> Box<Self> {
+        Box::new(Self {
+            size: (width, height),
+            sent: false,
+            started: Instant::now(),
+            fail_after,
+        })
+    }
+}
+
+impl FrameSource for Still {
+    fn next_frame(&mut self, timeout: Duration) -> Result<Option<Frame>, CaptureError> {
+        if !self.sent {
+            self.sent = true;
+            let (w, h) = self.size;
+            let data = [40, 90, 200, 255].repeat((w * h) as usize);
+            return Ok(Frame::new(w, h, PixelFormat::Bgra8, Duration::ZERO, data).ok());
+        }
+        thread::sleep(timeout);
+        match self.fail_after {
+            Some(after) if self.started.elapsed() >= after => {
+                Err(CaptureError::Failed("시험용 연결 끊김".to_owned()))
+            }
+            _ => Ok(None),
+        }
+    }
+}
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("kcapture-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn options(&self, ffmpeg: &Path) -> Options {
+        Options {
+            ffmpeg: ffmpeg.to_path_buf(),
+            fps: 15,
+            crf: 23,
+            temp: self.0.join("temp/a.mp4"),
+            output: self.0.join("a.mp4"),
+        }
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// (가로, 세로, 읽을 수 있는 장면 수)
+fn probe(ffmpeg: &Path, file: &Path) -> (u32, u32, u64) {
+    let name = if cfg!(windows) {
+        "ffprobe.exe"
+    } else {
+        "ffprobe"
+    };
+    let output = Command::new(ffmpeg.with_file_name(name))
+        .args(["-v", "error", "-count_frames", "-select_streams", "v:0"])
+        .args([
+            "-show_entries",
+            "stream=width,height,nb_read_frames",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(file)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    let values: Vec<u64> = text.trim().split(',').map(|v| v.parse().unwrap()).collect();
+    (values[0] as u32, values[1] as u32, values[2])
+}
+
+fn ffmpeg() -> Option<PathBuf> {
+    match find_ffmpeg() {
+        Ok(path) => Some(path),
+        Err(_) => {
+            eprintln!("FFmpeg가 없어 녹화 시험을 건너뜁니다");
+            None
+        }
+    }
+}
+
+#[test]
+fn records_still_screen_without_paused_time() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let folder = Folder::new("pause");
+    // 홀수 크기는 1픽셀 줄어든다.
+    let recorder = Recorder::start(Still::boxed(101, 51, None), folder.options(&ffmpeg)).unwrap();
+    thread::sleep(Duration::from_millis(1000));
+    recorder.pause();
+    thread::sleep(Duration::from_millis(200));
+    let paused = recorder.status();
+    assert!(paused.paused);
+    thread::sleep(Duration::from_millis(1000));
+    assert_eq!(recorder.status().frames, paused.frames);
+    recorder.resume();
+    thread::sleep(Duration::from_millis(1000));
+    let outcome = recorder.stop().unwrap();
+
+    assert!(outcome.interrupted.is_none());
+    let seconds = outcome.duration.as_secs_f64();
+    assert!((1.9..2.7).contains(&seconds), "{seconds}");
+    assert_eq!(
+        probe(&ffmpeg, &outcome.path),
+        (100, 50, outcome.status.frames)
+    );
+    assert!(!folder.0.join("temp/a.mp4").exists());
+}
+
+#[test]
+fn source_failure_keeps_what_was_recorded() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let folder = Folder::new("fail");
+    let source = Still::boxed(64, 48, Some(Duration::from_millis(600)));
+    let recorder = Recorder::start(source, folder.options(&ffmpeg)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !recorder.is_finished() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(50));
+    }
+    let outcome = recorder.stop().unwrap();
+    assert!(outcome.interrupted.unwrap().contains("연결 끊김"));
+    assert!(probe(&ffmpeg, &outcome.path).2 >= 5);
+}
+
+#[test]
+fn cut_off_temp_file_can_be_recovered() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let folder = Folder::new("recover");
+    let options = folder.options(&ffmpeg);
+    let recorder = Recorder::start(Still::boxed(64, 48, None), options.clone()).unwrap();
+    thread::sleep(Duration::from_millis(5500));
+    // 끝내기 전의 임시 파일을 복사해 끝을 잘라, 강제 종료로 남은 파일을 흉내 낸다.
+    let mut data = fs::read(&options.temp).unwrap();
+    recorder.stop().unwrap();
+    data.truncate(data.len() - 20);
+    let broken = folder.0.join("broken.mp4");
+    fs::write(&broken, data).unwrap();
+
+    let saved = folder.0.join("saved.mp4");
+    recover(&ffmpeg, &broken, &saved).unwrap();
+    assert!(probe(&ffmpeg, &saved).2 >= 15);
+    assert!(!broken.exists());
+}
+
+#[test]
+fn never_overwrites_an_existing_file() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let folder = Folder::new("exists");
+    let options = folder.options(&ffmpeg);
+    fs::write(&options.output, "keep").unwrap();
+    let result = Recorder::start(Still::boxed(64, 48, None), options.clone());
+    assert!(matches!(result, Err(RecordError::AlreadyExists(_))));
+    assert_eq!(fs::read_to_string(&options.output).unwrap(), "keep");
+}

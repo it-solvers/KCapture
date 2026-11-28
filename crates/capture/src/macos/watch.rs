@@ -12,8 +12,8 @@ use screencapturekit::stream::delegate_trait::SCStreamDelegateTrait;
 use super::{failed, monitor_info, shareable_content};
 use crate::{CaptureError, FrameSource};
 
-/// 1초에 받는 최대 프레임 수.
-const MAX_FPS: i32 = 30;
+/// 1초에 받는 기본 최대 프레임 수.
+pub(super) const DEFAULT_FPS: u32 = 30;
 
 #[derive(Default)]
 struct Slot {
@@ -106,7 +106,11 @@ pub(super) struct Watch {
     shared: Arc<Shared>,
 }
 
-pub(super) fn start(id: MonitorId, region: Option<Rect>) -> Result<Watch, CaptureError> {
+pub(super) fn start(
+    id: MonitorId,
+    region: Option<Rect>,
+    max_fps: u32,
+) -> Result<Watch, CaptureError> {
     let content = shareable_content()?;
     let display = content
         .displays()
@@ -149,7 +153,10 @@ pub(super) fn start(id: MonitorId, region: Option<Rect>) -> Result<Watch, Captur
         .with_color_space_name("kCGColorSpaceSRGB")
         .map_err(failed)?
         .with_shows_cursor(false)
-        .with_minimum_frame_interval(&CMTime::new(1, MAX_FPS));
+        .with_minimum_frame_interval(&CMTime::new(
+            1,
+            i32::try_from(max_fps.max(1)).map_err(failed)?,
+        ));
     let shared = Arc::new(Shared::default());
     let mut stream = SCStream::new_with_delegate(&filter, &config, Delegate(Arc::clone(&shared)))
         .map_err(failed)?;
