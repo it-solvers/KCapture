@@ -113,7 +113,8 @@ fn records_still_screen_without_paused_time() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let folder = Folder::new("pause");
     // 홀수 크기는 1픽셀 줄어든다.
-    let recorder = Recorder::start(Still::boxed(101, 51, None), folder.options(&ffmpeg)).unwrap();
+    let recorder =
+        Recorder::start(Still::boxed(101, 51, None), folder.options(&ffmpeg), None).unwrap();
     thread::sleep(Duration::from_millis(1000));
     recorder.pause();
     thread::sleep(Duration::from_millis(200));
@@ -140,7 +141,7 @@ fn source_failure_keeps_what_was_recorded() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let folder = Folder::new("fail");
     let source = Still::boxed(64, 48, Some(Duration::from_millis(600)));
-    let recorder = Recorder::start(source, folder.options(&ffmpeg)).unwrap();
+    let recorder = Recorder::start(source, folder.options(&ffmpeg), None).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     while !recorder.is_finished() {
         assert!(Instant::now() < deadline);
@@ -156,7 +157,7 @@ fn cut_off_temp_file_can_be_recovered() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let folder = Folder::new("recover");
     let options = folder.options(&ffmpeg);
-    let recorder = Recorder::start(Still::boxed(64, 48, None), options.clone()).unwrap();
+    let recorder = Recorder::start(Still::boxed(64, 48, None), options.clone(), None).unwrap();
     thread::sleep(Duration::from_millis(5500));
     // 끝내기 전의 임시 파일을 복사해 끝을 잘라, 강제 종료로 남은 파일을 흉내 낸다.
     let mut data = fs::read(&options.temp).unwrap();
@@ -177,7 +178,7 @@ fn never_overwrites_an_existing_file() {
     let folder = Folder::new("exists");
     let options = folder.options(&ffmpeg);
     fs::write(&options.output, "keep").unwrap();
-    let result = Recorder::start(Still::boxed(64, 48, None), options.clone());
+    let result = Recorder::start(Still::boxed(64, 48, None), options.clone(), None);
     assert!(matches!(result, Err(RecordError::AlreadyExists(_))));
     assert_eq!(fs::read_to_string(&options.output).unwrap(), "keep");
 }

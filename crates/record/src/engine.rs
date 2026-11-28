@@ -12,6 +12,7 @@ use kcapture_capture::FrameSource;
 use kcapture_core::Frame;
 
 use crate::RecordError;
+use crate::decor::{Decorator, PointerSource, RippleSize};
 use crate::ffmpeg::{Encoder, recover};
 use crate::pacer::Pacer;
 
@@ -21,6 +22,14 @@ const FIRST_FRAME_WAIT: Duration = Duration::from_secs(5);
 const SOURCE_WAIT: Duration = Duration::from_millis(100);
 /// 일시정지 중 수집 오류를 확인하는 간격.
 const PAUSED_WAIT: Duration = Duration::from_millis(100);
+
+/// 장면에 그려 넣을 마우스.
+pub struct Overlay {
+    /// 마우스 상태를 알려 주는 곳.
+    pub pointer: Box<dyn PointerSource>,
+    /// 클릭 원의 크기.
+    pub ripple: RippleSize,
+}
 
 /// 녹화 설정.
 #[derive(Debug, Clone)]
@@ -70,9 +79,10 @@ enum Control {
     Stop,
 }
 
-/// 가장 최근 화면. 수집 쪽이 바꾸고 인코딩 쪽이 읽는다.
+/// 수집 쪽이 바꾸고 인코딩 쪽이 가져가는 자리.
 struct Latest {
-    frame: Arc<Frame>,
+    /// 아직 가져가지 않은 가장 최근 화면.
+    frame: Option<Frame>,
     error: Option<String>,
 }
 
@@ -88,8 +98,12 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    /// 첫 화면을 받아 크기를 정하고 녹화를 시작한다.
-    pub fn start(mut source: Box<dyn FrameSource>, options: Options) -> Result<Self, RecordError> {
+    /// 첫 화면을 받아 크기를 정하고 녹화를 시작한다. `overlay`가 있으면 장면에 마우스를 그린다.
+    pub fn start(
+        mut source: Box<dyn FrameSource>,
+        options: Options,
+        overlay: Option<Overlay>,
+    ) -> Result<Self, RecordError> {
         let deadline = Instant::now() + FIRST_FRAME_WAIT;
         let first = loop {
             if let Some(frame) = source.next_frame(SOURCE_WAIT)? {
@@ -119,7 +133,7 @@ impl Recorder {
             &options.temp,
         )?;
         let latest = Arc::new(Mutex::new(Latest {
-            frame: Arc::new(first),
+            frame: None,
             error: None,
         }));
         let done = Arc::new(AtomicBool::new(false));
@@ -131,7 +145,13 @@ impl Recorder {
         let status = Arc::new(Mutex::new(Status::default()));
         let shared = Arc::clone(&status);
         let worker = thread::spawn(move || {
-            let interrupted = encode(encoder, &options, &receiver, &latest, &shared);
+            let decorator = overlay.map(|o| Decorator::new(o.pointer, o.ripple));
+            let pictures = Pictures {
+                current: first,
+                latest: &latest,
+                decorator,
+            };
+            let interrupted = encode(encoder, &options, &receiver, pictures, &shared);
             done.store(true, Ordering::SeqCst);
             // 수집 스레드는 화면 수집을 끝낸 뒤 돌아온다.
             let _ = collector.join();
@@ -182,7 +202,7 @@ fn collect(
     while !done.load(Ordering::SeqCst) {
         let error = match source.next_frame(SOURCE_WAIT) {
             Ok(Some(frame)) if (frame.width(), frame.height()) == size => {
-                lock(latest).frame = Arc::new(frame);
+                lock(latest).frame = Some(frame);
                 continue;
             }
             Ok(Some(_)) => "화면 크기가 바뀌었습니다".to_owned(),
@@ -194,24 +214,63 @@ fn collect(
     }
 }
 
+/// 인코딩 쪽이 다루는 화면.
+struct Pictures<'a> {
+    /// 지금 넣고 있는 화면. 화면이 바뀌지 않으면 계속 쓴다.
+    current: Frame,
+    latest: &'a Mutex<Latest>,
+    decorator: Option<Decorator>,
+}
+
+impl Pictures<'_> {
+    /// 새 화면이 있으면 바꾸고, 수집 오류를 돌려준다.
+    fn update(&mut self) -> Option<String> {
+        let mut latest = lock(self.latest);
+        if let Some(frame) = latest.frame.take() {
+            self.current = frame;
+        }
+        latest.error.clone()
+    }
+
+    /// 녹화 시간 `now`의 장면을 `count`번 넣는다.
+    fn write(
+        &mut self,
+        encoder: &mut Encoder,
+        count: u64,
+        now: Duration,
+    ) -> Result<(), RecordError> {
+        if count == 0 {
+            return Ok(());
+        }
+        let size = (self.current.width(), self.current.height());
+        let drawn = self
+            .decorator
+            .as_mut()
+            .map(|d| d.draw(self.current.data_mut(), size, now));
+        let result = (0..count).try_for_each(|_| encoder.write(self.current.data()));
+        if let Some(drawn) = drawn {
+            drawn.restore(self.current.data_mut(), size.0);
+        }
+        result
+    }
+}
+
 /// 끝내라는 요청이 오거나 문제가 생길 때까지 장면을 넣는다. 문제가 있었으면 이유를 돌려준다.
 fn encode(
     mut encoder: Encoder,
     options: &Options,
     control: &Receiver<Control>,
-    latest: &Mutex<Latest>,
+    mut pictures: Pictures<'_>,
     status: &Mutex<Status>,
 ) -> Option<String> {
     let mut pacer = Pacer::new(options.fps, Instant::now());
     let mut count = Status::default();
     let mut stopping = false;
     let failure = loop {
-        let (frame, error) = {
-            let latest = lock(latest);
-            (Arc::clone(&latest.frame), latest.error.clone())
-        };
+        let error = pictures.update();
         let due = pacer.take(Instant::now());
-        if let Err(e) = (0..due).try_for_each(|_| encoder.write(frame.data())) {
+        let now = pacer.elapsed(Instant::now());
+        if let Err(e) = pictures.write(&mut encoder, due, now) {
             break Some(e.to_string());
         }
         count.frames += due;
@@ -229,7 +288,14 @@ fn encode(
         };
         match control.recv_timeout(wait) {
             Ok(Control::Pause) => pacer.pause(Instant::now()),
-            Ok(Control::Resume) => pacer.resume(Instant::now()),
+            Ok(Control::Resume) => {
+                if pacer.is_paused()
+                    && let Some(decorator) = &mut pictures.decorator
+                {
+                    decorator.skip();
+                }
+                pacer.resume(Instant::now());
+            }
             // 끝내기 직전까지의 장면을 한 번 더 넣고 끝낸다.
             Ok(Control::Stop) | Err(RecvTimeoutError::Disconnected) => stopping = true,
             Err(RecvTimeoutError::Timeout) => {}

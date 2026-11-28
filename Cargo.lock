@@ -54,6 +54,7 @@ dependencies = [
  "arboard",
  "block2",
  "core-graphics",
+ "foreign-types-shared",
  "objc2",
  "thiserror 2.0.21",
  "trash",

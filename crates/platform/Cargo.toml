@@ -19,4 +19,5 @@ workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 core-graphics = { version = "0.25.0", features = ["highsierra"] }
+foreign-types-shared = "0.3"
 objc2 = "0.6"

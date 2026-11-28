@@ -122,6 +122,11 @@ impl Frame {
     pub fn data(&self) -> &[u8] {
         &self.data
     }
+
+    /// 픽셀 데이터를 고친다. 길이는 바꿀 수 없다.
+    pub fn data_mut(&mut self) -> &mut [u8] {
+        &mut self.data
+    }
 }
 
 // 화면 내용이 로그에 남지 않도록 픽셀 데이터는 출력하지 않는다.

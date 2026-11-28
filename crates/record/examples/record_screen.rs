@@ -40,7 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         temp: temp_path(&folder, &stem),
         output: folder.join(format!("{stem}.mp4")),
     };
-    let recorder = Recorder::start(capturer.watch_at(&target, fps)?, options)?;
+    let recorder = Recorder::start(capturer.watch_at(&target, fps)?, options, None)?;
     for _ in 0..seconds {
         thread::sleep(Duration::from_secs(1));
         if recorder.is_finished() {

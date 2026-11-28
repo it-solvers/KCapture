@@ -11,7 +11,7 @@ use kcapture_capture::{ScreenCapturer, system_capturer};
 use kcapture_core::file_name::{CaptureKind, file_stem, numbered_file_name};
 use kcapture_core::settings::{Settings, default_config_path, default_save_dir};
 use kcapture_core::{CaptureTarget, MonitorInfo, Rect};
-use kcapture_record::{Options, Outcome, Recorder, crf, find_ffmpeg, temp_path};
+use kcapture_record::{Options, Outcome, Overlay, Recorder, crf, find_ffmpeg, temp_path};
 use serde::{Deserialize, Serialize};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, Manager, State, WebviewUrl, WebviewWindow,
@@ -20,6 +20,7 @@ use tauri::{
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::overlay_window::{self, raise, region_in_view};
+use crate::record_pointer::ScreenPointer;
 use crate::shot::{self, Stored};
 use crate::{gui, library_window, notify, select, tray};
 
@@ -349,7 +350,17 @@ fn record(
         rect,
     };
     let source = system_capturer().watch_at(&target, options.fps)?;
-    let recorder = Recorder::start(source, options)?;
+    let overlay = ScreenPointer::new(
+        info,
+        rect,
+        settings.video.show_cursor,
+        settings.video.show_clicks,
+    )
+    .map(|pointer| Overlay {
+        ripple: pointer.ripple_size(),
+        pointer: Box::new(pointer),
+    });
+    let recorder = Recorder::start(source, options, overlay)?;
     progress.phase = Phase::Recording;
     progress.count = 0;
     publish(app, progress);

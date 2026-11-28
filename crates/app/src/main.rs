@@ -6,6 +6,7 @@ mod library_window;
 mod notify;
 mod onboarding;
 mod overlay_window;
+mod record_pointer;
 mod record_window;
 mod scroll_session;
 mod scroll_window;
