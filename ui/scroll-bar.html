@@ -6,16 +6,22 @@
   <link rel="stylesheet" href="scroll.css">
 </head>
 <body class="bar">
-  <main>
-    <div class="row">
-      <span class="length"><b id="length">0</b><span id="max"></span></span>
-      <button id="next" class="next" type="button">⏬ 다음 쪽 <small>Space</small></button>
-      <button id="split" class="next" type="button" hidden>나눠 저장하며 계속</button>
-      <button id="finish" class="done" type="button">✓ 캡처 완료 <small>Enter</small></button>
-      <button id="cancel" type="button">취소 <small>Esc</small></button>
-    </div>
-    <div id="message" role="status"></div>
-  </main>
+  <div id="message" role="status" hidden></div>
+  <div class="row">
+    <span class="length" id="length">0px</span>
+    <button id="next" class="next" type="button" title="다음 쪽 (Space)" aria-label="다음 쪽">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l6 6 6-6M6 13l6 6 6-6"/></svg>
+    </button>
+    <button id="split" class="next" type="button" title="나눠 저장하며 계속" aria-label="나눠 저장하며 계속" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button id="finish" class="done" type="button" title="캡처 완료 (Enter)" aria-label="캡처 완료">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5L19 7"/></svg>
+    </button>
+    <button id="cancel" type="button" title="취소 (Esc)" aria-label="취소">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
   <script src="scroll-bar.js"></script>
 </body>
 </html>

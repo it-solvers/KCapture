@@ -1,4 +1,4 @@
-//! 스크롤 캡처 화면(F6): 고른 영역의 테두리와, 영역에 붙은 조작 막대.
+//! 스크롤 캡처 화면(F6): 고른 영역의 테두리와, 영역 오른쪽 아래의 작은 조작 단추.
 //!
 //! "다음 쪽"을 누르면 K캡처가 정해진 만큼 대신 스크롤한 뒤 이어 붙인다. 결과가 들쭉날쭉해지지
 //! 않도록, 사용자가 직접 스크롤한 화면은 붙이지 않는다.
@@ -29,10 +29,10 @@ use crate::{gui, library_window, notify};
 
 const BORDER: &str = "scroll-border";
 const BAR: &str = "scroll-bar";
-/// 조작 막대의 크기(화면 좌표).
-const BAR_SIZE: (f64, f64) = (640.0, 96.0);
-/// 영역과 막대 사이.
-const GAP: f64 = 10.0;
+/// 조작 단추 창의 크기(화면 좌표). 위쪽은 안내가 있을 때만 보인다.
+const BAR_SIZE: (f64, f64) = (320.0, 72.0);
+/// 영역 가장자리와 단추 사이.
+const GAP: f64 = 8.0;
 /// "다음 쪽"에서 영역 높이 중 내려가는 비율. 나머지는 겹친다.
 const PAGE_RATIO: f64 = 0.6;
 /// 한 번에 보내는 스크롤 양(화면 좌표)과 간격. 크게 한 번에 보내면 일부 프로그램이 건너뛴다.
@@ -143,21 +143,24 @@ fn region_in_view(info: &MonitorInfo, rect: Rect) -> (f64, f64, f64, f64) {
     (x, y, w, h)
 }
 
-/// 막대를 놓을 위치. 영역 아래, 자리가 없으면 위, 둘 다 없으면 영역 안쪽 아래에 둔다.
+/// 단추를 놓을 위치. 영역 안 오른쪽 아래에 둔다. 영역이 작아 대신 스크롤할 가운데를 가리면
+/// 영역 바깥 오른쪽 아래에, 자리가 없으면 위에 둔다.
 fn bar_position(region: (f64, f64, f64, f64), screen: (f64, f64)) -> (f64, f64) {
     let (x, y, w, h) = region;
     let (bar_w, bar_h) = BAR_SIZE;
-    let left = (x + w / 2.0 - bar_w / 2.0).clamp(0.0, (screen.0 - bar_w).max(0.0));
-    let below = y + h + GAP;
-    let above = y - GAP - bar_h;
-    let top = if below + bar_h <= screen.1 {
-        below
-    } else if above >= 0.0 {
-        above
+    let left = (x + w - GAP - bar_w).clamp(0.0, (screen.0 - bar_w).max(0.0));
+    let inside = y + h - GAP - bar_h;
+    // 가운데 아래로 단추 창이 들어갈 자리가 있어야 안쪽에 둔다.
+    let top = if h / 2.0 >= bar_h + GAP * 2.0 {
+        inside
+    } else if y + h + GAP + bar_h <= screen.1 {
+        y + h + GAP
+    } else if y - GAP - bar_h >= 0.0 {
+        y - GAP - bar_h
     } else {
-        (y + h - GAP - bar_h).max(0.0)
+        inside
     };
-    (left, top)
+    (left, top.max(0.0))
 }
 
 /// 영역 위에 테두리와 막대를 띄우고 스크롤 캡처를 시작한다.
@@ -532,21 +535,14 @@ mod tests {
     const SCREEN: (f64, f64) = (1500.0, 900.0);
 
     #[test]
-    fn bar_goes_below_then_above_then_inside() {
-        assert_eq!(
-            bar_position((500.0, 100.0, 400.0, 500.0), SCREEN),
-            (380.0, 610.0)
-        );
-        assert_eq!(
-            bar_position((500.0, 300.0, 400.0, 580.0), SCREEN),
-            (380.0, 194.0)
-        );
-        assert_eq!(
-            bar_position((0.0, 0.0, 1500.0, 900.0), SCREEN),
-            (430.0, 794.0)
-        );
+    fn bar_sits_at_bottom_right_inside_or_outside_small_regions() {
+        let at = |region| bar_position(region, SCREEN);
+        assert_eq!(at((500.0, 100.0, 600.0, 500.0)), (772.0, 520.0));
+        // 낮은 영역은 아래 바깥, 화면 끝이면 위 바깥.
+        assert_eq!(at((500.0, 100.0, 600.0, 120.0)), (772.0, 228.0));
+        assert_eq!(at((500.0, 780.0, 600.0, 120.0)), (772.0, 700.0));
         // 화면 밖으로 나가지 않는다.
-        assert_eq!(bar_position((1400.0, 0.0, 100.0, 100.0), SCREEN).0, 860.0);
+        assert_eq!(at((0.0, 0.0, 100.0, 600.0)).0, 0.0);
     }
 
     #[test]

@@ -5,14 +5,18 @@ body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", syste
 .border #region { position: fixed; outline: 3px solid #4c8dff; box-shadow: 0 0 0 100000px rgba(10, 12, 18, .45); }
 .border #region span { position: absolute; left: -3px; top: -30px; padding: 4px 9px; border-radius: 6px; background: #2563eb; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .border #region.top span { display: none; }
-.bar main { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 8px 12px; background: rgba(24, 24, 27, .96); border: 1px solid rgba(255, 255, 255, .3); border-radius: 16px; }
-.row { display: flex; align-items: center; gap: 8px; }
-.length { margin-right: auto; font-size: 13px; color: #d4d4d8; white-space: nowrap; }
-.length b { color: #fff; font-size: 15px; }
-button { height: 44px; padding: 0 14px; border: 1px solid #52525b; border-radius: 10px; background: transparent; color: #fff; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
-button small { margin-left: 4px; font-size: 11px; opacity: .7; }
-button.next { min-width: 170px; border: 0; background: #4c8dff; color: #0b1220; font-size: 16px; font-weight: 700; }
-button.done { border: 0; background: #22c55e; color: #052e16; font-weight: 700; }
-button:disabled { opacity: .55; cursor: default; }
-#message { font-size: 12px; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#message.warn { color: #fde68a; font-weight: 700; }
+/* 조작 단추: 영역을 덜 가리도록 작고 반투명하게. 마우스를 올리면 진해진다. */
+.bar { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 4px; }
+.row { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 18px; background: rgba(24, 24, 27, .55); border: 1px solid rgba(255, 255, 255, .25); opacity: .85; }
+.row:hover { background: rgba(24, 24, 27, .88); opacity: 1; }
+.length { margin-right: 4px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+button { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 14px; background: rgba(255, 255, 255, .12); cursor: pointer; }
+button svg { width: 16px; height: 16px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+button.next { background: rgba(76, 141, 255, .95); }
+button.done { background: rgba(34, 197, 94, .9); }
+button:disabled { opacity: .45; cursor: default; }
+button.busy svg { animation: down .7s ease-in-out infinite; }
+button.locked { box-shadow: 0 0 0 2px #fde68a; }
+@keyframes down { 50% { transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { button.busy svg { animation: none; } }
+#message { max-width: 100%; box-sizing: border-box; padding: 4px 9px; border-radius: 10px; background: rgba(24, 24, 27, .85); color: #fde68a; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
