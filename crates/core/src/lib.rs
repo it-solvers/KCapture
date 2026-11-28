@@ -4,6 +4,7 @@ mod error;
 pub mod file_name;
 pub mod library;
 mod monitor;
+pub mod mp4;
 pub mod selection;
 pub mod settings;
 mod types;

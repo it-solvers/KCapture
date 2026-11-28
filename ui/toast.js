@@ -9,7 +9,17 @@ $('reveal').addEventListener('click', () => invoke('toast_reveal'));
 $('close').addEventListener('click', () => invoke('close_window'));
 
 invoke('toast_info').then((info) => {
-  $('file').textContent = `${info.file_name} · ${info.width}×${info.height}`;
+  const seconds = info.video_seconds;
+  const video = seconds !== null;
+  const detail = video
+    ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+    : `${info.width}×${info.height}`;
+  $('file').textContent = `${info.file_name} · ${detail}`;
   $('copied').hidden = !info.copied;
-  $('thumb').src = convertFileSrc(label, 'frame');
+  if (video) {
+    document.querySelector('.text b').textContent = '영상을 저장했습니다';
+    $('thumb').hidden = true;
+  } else {
+    $('thumb').src = convertFileSrc(label, 'frame');
+  }
 });

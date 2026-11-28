@@ -9,6 +9,7 @@ dependencies = [
  "KCapture-capture",
  "KCapture-core",
  "KCapture-platform",
+ "KCapture-record",
  "KCapture-scroll",
  "anyhow",
  "chrono",

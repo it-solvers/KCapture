@@ -5,7 +5,9 @@ use tauri::{AppHandle, Manager, RunEvent, Window, WindowEvent, http};
 
 use crate::cli::ShotOptions;
 use crate::select::{self, StartMode};
-use crate::{library_window, notify, onboarding, scroll_window, settings_window, tray};
+use crate::{
+    library_window, notify, onboarding, record_window, scroll_window, settings_window, tray,
+};
 
 /// 앱 실행 방식.
 #[derive(Debug)]
@@ -82,7 +84,9 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
         .manage(select::Selecting::default())
         .manage(notify::Notices::default())
         .manage(tray::FailedHotkeys::default())
+        .manage(tray::RecordingTray::default())
         .manage(scroll_window::Scrolling::default())
+        .manage(record_window::Recording::default())
         .register_uri_scheme_protocol("frame", |context, request| {
             frame_response(
                 context.app_handle(),
@@ -101,6 +105,11 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
             select::save_preset,
             select::confirm,
             select::confirm_scroll,
+            select::confirm_record,
+            record_window::record_view,
+            record_window::record_drawn,
+            record_window::record_command,
+            library_window::library_record,
             scroll_window::scroll_view,
             scroll_window::scroll_drawn,
             scroll_window::scroll_command,
@@ -139,7 +148,9 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
                 Mode::Once(options) => {
                     let handle = app.handle().clone();
                     std::thread::spawn(move || {
-                        if let Err(e) = select::open(&handle, options, StartMode::Region, false) {
+                        if let Err(e) =
+                            select::open(&handle, options, StartMode::Region, select::Purpose::Shot)
+                        {
                             report_error(&handle, &format!("{e:#}"));
                         }
                     });

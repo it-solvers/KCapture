@@ -6,6 +6,7 @@ use chrono::{DateTime, Datelike, Local, Timelike};
 use kcapture_capture::{image_size, load_image};
 use kcapture_core::file_name::CaptureKind;
 use kcapture_core::library::{self, Entry};
+use kcapture_core::mp4;
 use kcapture_core::settings::{Settings, default_config_path, default_save_dir};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -93,6 +94,8 @@ pub struct Item {
     kind: &'static str,
     size: u64,
     dimensions: Option<(u32, u32)>,
+    /// 영상 길이(초).
+    seconds: Option<u64>,
     /// `2026-11-28` 형식의 날짜.
     date: String,
     /// `08:30` 형식의 시각.
@@ -120,11 +123,16 @@ fn item(folder: &std::path::Path, entry: Entry) -> Item {
         CaptureKind::Scroll => ("scroll", image_size(&folder.join(&entry.name)).ok()),
         CaptureKind::Recording => ("video", None),
     };
+    let seconds = (entry.kind == CaptureKind::Recording)
+        .then(|| mp4::duration(&folder.join(&entry.name)))
+        .flatten()
+        .map(|d| d.as_secs());
     Item {
         name: entry.name,
         kind,
         size: entry.size,
         dimensions,
+        seconds,
         date: date_of(time),
         time: format!("{:02}:{:02}", time.hour(), time.minute()),
     }
@@ -208,5 +216,14 @@ pub fn library_capture(window: WebviewWindow) -> Result<(), String> {
     let app = window.app_handle().clone();
     window.destroy().map_err(|e| e.to_string())?;
     tray::start_region(&app);
+    Ok(())
+}
+
+/// 목록 창을 닫고 녹화할 영역을 고른다.
+#[tauri::command]
+pub fn library_record(window: WebviewWindow) -> Result<(), String> {
+    let app = window.app_handle().clone();
+    window.destroy().map_err(|e| e.to_string())?;
+    tray::start_record(&app);
     Ok(())
 }

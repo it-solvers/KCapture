@@ -25,6 +25,8 @@ struct Toast {
     stored: Stored,
     size: (u32, u32),
     thumbnail: Option<Frame>,
+    /// 영상이면 길이.
+    video: Option<Duration>,
 }
 
 /// 저장하지 못해 보관 중인 이미지.
@@ -90,17 +92,35 @@ fn show_toast(app: &AppHandle, stored: Stored, frame: &Frame) {
 
 /// 저장 완료 알림을 띄운다. 큰 이미지는 작은 그림 없이 띄울 수 있다.
 pub fn announce(app: &AppHandle, stored: Stored, size: (u32, u32), picture: Option<Frame>) {
-    close_toasts(app);
-    let notices = app.state::<Notices>();
-    let label = next_label(&notices, "toast");
-    lock(&notices.toasts).insert(
-        label.clone(),
+    open_toast(
+        app,
         Toast {
             stored,
             size,
             thumbnail: picture,
+            video: None,
         },
     );
+}
+
+/// 영상 저장 완료 알림을 띄운다.
+pub fn announce_video(app: &AppHandle, stored: Stored, duration: Duration) {
+    open_toast(
+        app,
+        Toast {
+            stored,
+            size: (0, 0),
+            thumbnail: None,
+            video: Some(duration),
+        },
+    );
+}
+
+fn open_toast(app: &AppHandle, toast: Toast) {
+    close_toasts(app);
+    let notices = app.state::<Notices>();
+    let label = next_label(&notices, "toast");
+    lock(&notices.toasts).insert(label.clone(), toast);
     // 주 모니터의 오른쪽 위에 띄운다.
     let x = app.primary_monitor().ok().flatten().map_or(0.0, |m| {
         let width = f64::from(m.size().width) / m.scale_factor();
@@ -212,6 +232,8 @@ pub struct ToastInfo {
     width: u32,
     height: u32,
     copied: bool,
+    /// 영상이면 길이(초).
+    video_seconds: Option<u64>,
 }
 
 #[tauri::command]
@@ -228,6 +250,7 @@ pub fn toast_info(window: WebviewWindow, notices: State<'_, Notices>) -> Result<
             width: t.size.0,
             height: t.size.1,
             copied: t.stored.copied,
+            video_seconds: t.video.map(|d| d.as_secs()),
         })
         .ok_or_else(|| "알림 정보가 없습니다".to_owned())
 }

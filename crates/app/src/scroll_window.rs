@@ -11,20 +11,19 @@ use std::{io::BufWriter, thread};
 
 use anyhow::Context;
 use kcapture_capture::{ScreenCapturer, load_image, system_capturer, thumbnail};
-use kcapture_core::selection::{Size, image_to_view};
 use kcapture_core::settings::{Settings, default_config_path};
 use kcapture_core::{CaptureTarget, MonitorInfo, Rect};
 use kcapture_platform::{Permission, is_granted};
 use kcapture_scroll::{Control, End, Options, Outcome, Shot, Status, run};
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Emitter, LogicalPosition, Manager, State, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalPosition, Manager, State, WebviewUrl, WebviewWindowBuilder,
 };
 
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::cli::ShotOptions;
+use crate::overlay_window::{self, raise, region_in_view};
 use crate::scroll_session::{SavedImage, TempRows, save_stitched};
 use crate::shot::Stored;
 use crate::{gui, library_window, notify, select};
@@ -141,22 +140,6 @@ pub fn finish(app: &AppHandle) {
     send(app, ScrollCommand::Finish);
 }
 
-/// 영역의 화면 좌표(모니터 기준). 픽셀과 화면 좌표의 변환은 core의 함수를 쓴다.
-fn region_in_view(info: &MonitorInfo, rect: Rect) -> (f64, f64, f64, f64) {
-    let image = Size {
-        w: info.width,
-        h: info.height,
-    };
-    let view = info.logical_size();
-    let corner = (
-        u32::try_from(rect.x).unwrap_or(0),
-        u32::try_from(rect.y).unwrap_or(0),
-    );
-    let (x, y) = image_to_view(corner, view, image);
-    let (w, h) = image_to_view((rect.w, rect.h), view, image);
-    (x, y, w, h)
-}
-
 /// 단추를 놓을 위치. 영역 안 오른쪽 아래에 둔다. 영역이 작아 대신 스크롤할 가운데를 가리면
 /// 영역 바깥 오른쪽 아래에, 자리가 없으면 위에 둔다.
 fn bar_position(region: (f64, f64, f64, f64), screen: (f64, f64)) -> (f64, f64) {
@@ -221,7 +204,7 @@ pub fn start(
             eprintln!("캡처 영역 표시가 늦어 선택 화면을 먼저 닫습니다");
         }
         if opened.is_ok() {
-            swap(&app, selectors.clone());
+            overlay_window::swap(&app, selectors.clone(), [BORDER, BAR]);
         }
         select::close_windows(&app, &selectors);
         let result = opened.and_then(|()| {
@@ -283,71 +266,6 @@ fn open_windows(
     raise(&bar, bar_at, Some(1))?;
     bar.set_focus()?;
     Ok(())
-}
-
-/// 선택 창을 감추면서 테두리와 단추를 같은 화면 갱신에 보이게 한다.
-fn swap(app: &AppHandle, selectors: Vec<String>) {
-    let (done, wait) = channel();
-    let handle = app.clone();
-    let result = app.run_on_main_thread(move || {
-        let windows = selectors
-            .iter()
-            .map(|label| (label.as_str(), 0.0))
-            .chain([(BORDER, 1.0), (BAR, 1.0)]);
-        for (label, alpha) in windows {
-            if let Some(window) = handle.get_webview_window(label) {
-                set_alpha(&window, alpha);
-            }
-        }
-        // 기다리기를 끝냈으면 받는 쪽이 없어도 된다.
-        let _ = done.send(());
-    });
-    match result {
-        Ok(()) => {
-            let _ = wait.recv_timeout(DRAW_WAIT);
-        }
-        Err(e) => eprintln!("화면을 맞바꾸지 못했습니다: {e}"),
-    }
-}
-
-/// 메인 스레드에서만 부른다.
-fn set_alpha(window: &WebviewWindow, alpha: f64) {
-    #[cfg(target_os = "macos")]
-    if let Ok(pointer) = window.ns_window() {
-        // SAFETY: 살아 있는 창의 NSWindow이며 호출하는 쪽이 메인 스레드다.
-        unsafe { kcapture_platform::set_window_alpha(pointer, alpha) };
-    }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (window, alpha);
-}
-
-/// 창을 안 보이게 둔 채 높이를 정하고 원하는 위치에 다시 놓는다. `above_menu_bar`가 없으면
-/// 메뉴 막대 아래에 둔다.
-fn raise(
-    window: &WebviewWindow,
-    at: LogicalPosition<f64>,
-    above_menu_bar: Option<u8>,
-) -> tauri::Result<()> {
-    let target = window.clone();
-    window.run_on_main_thread(move || {
-        // 그려지기 전과 맞바꾸기 전에는 보이지 않는다.
-        set_alpha(&target, 0.0);
-        #[cfg(target_os = "macos")]
-        if let Ok(pointer) = target.ns_window() {
-            // SAFETY: 방금 만든 창의 NSWindow이며 메인 스레드에서 실행 중이다.
-            unsafe {
-                match above_menu_bar {
-                    Some(layer) => kcapture_platform::raise_above_menu_bar(pointer, layer),
-                    None => kcapture_platform::place_below_menu_bar(pointer),
-                }
-            }
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = above_menu_bar;
-        if let Err(e) = target.set_position(at) {
-            eprintln!("창 위치를 맞추지 못했습니다: {e}");
-        }
-    })
 }
 
 fn register_keys(app: &AppHandle) {
@@ -683,25 +601,5 @@ mod tests {
             resolve(ScrollCommand::Next, false),
             ScrollCommand::Permission
         );
-    }
-
-    #[test]
-    fn region_uses_physical_to_view_conversion() {
-        let info = MonitorInfo {
-            id: kcapture_core::MonitorId(1),
-            width: 3000,
-            height: 1800,
-            scale: 2.0,
-            is_primary: true,
-            is_builtin: true,
-            origin: (0.0, 0.0),
-        };
-        let rect = Rect {
-            x: 200,
-            y: 100,
-            w: 800,
-            h: 600,
-        };
-        assert_eq!(region_in_view(&info, rect), (100.0, 50.0, 400.0, 300.0));
     }
 }

@@ -22,6 +22,8 @@ pub enum HotkeyTarget {
     ScrollCapture,
     /// 영상 녹화.
     Record,
+    /// 녹화 일시정지.
+    PauseRecord,
     /// 캡처 목록 열기.
     OpenLibrary,
 }
@@ -110,6 +112,7 @@ impl Settings {
                     HotkeyTarget::FixedSizeCapture => &mut keys.fixed_size_capture,
                     HotkeyTarget::ScrollCapture => &mut keys.scroll_capture,
                     HotkeyTarget::Record => &mut keys.record,
+                    HotkeyTarget::PauseRecord => &mut keys.pause_record,
                     HotkeyTarget::OpenLibrary => &mut keys.open_library,
                 };
                 *slot = shortcut;

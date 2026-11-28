@@ -14,7 +14,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::cli::ShotOptions;
-use crate::scroll_window;
+use crate::{record_window, scroll_window};
 
 /// 화면이 이 시간 안에 준비되지 않으면 실패로 알리고 끝낸다.
 const READY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -70,14 +70,25 @@ pub enum StartMode {
     Full,
 }
 
+/// 고른 영역으로 할 일.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Purpose {
+    /// 스크린샷.
+    Shot,
+    /// 스크롤 캡처.
+    Scroll,
+    /// 영상 녹화.
+    Record,
+}
+
 /// 한 번의 영역 선택. 창 이름별 화면과 공통 값을 담는다.
 pub struct Session {
     screens: HashMap<String, Screen>,
     settings: Settings,
     options: ShotOptions,
     mode: StartMode,
-    /// 참이면 고른 영역을 저장하지 않고 스크롤 캡처를 시작한다.
-    scroll: bool,
+    purpose: Purpose,
     ready: HashSet<String>,
     started: Instant,
 }
@@ -156,8 +167,8 @@ pub struct Init {
     monitors: Vec<MonitorView>,
     presets: Vec<(u32, u32)>,
     fixed_size: (u32, u32),
-    /// 스크롤 캡처할 영역을 고르는 중이다.
-    scroll: bool,
+    /// 고른 영역으로 할 일.
+    purpose: Purpose,
 }
 
 fn presets(settings: &Settings) -> Vec<(u32, u32)> {
@@ -198,7 +209,7 @@ pub fn init(window: WebviewWindow, selecting: State<'_, Selecting>) -> Result<In
             .filter(|_| session.screens.contains_key(window.label()))
             .ok_or("이 창의 화면 정보가 없습니다")?;
         Ok(Init {
-            scroll: session.scroll,
+            purpose: session.purpose,
             mode: session.mode,
             number,
             monitors,
@@ -426,8 +437,10 @@ pub fn confirm(
     window: WebviewWindow,
     selecting: State<'_, Selecting>,
 ) -> Result<(), String> {
-    if with_session(&selecting, |s| s.scroll)? {
-        return confirm_scroll(app, window, selecting);
+    match with_session(&selecting, |s| s.purpose)? {
+        Purpose::Shot => {}
+        Purpose::Scroll => return confirm_scroll(app, window, selecting),
+        Purpose::Record => return confirm_record(app, window, selecting),
     }
     let frame =
         with_screen(&window, &selecting, |s| s.selected())?.map_err(|e| format!("{e:#}"))?;
@@ -441,15 +454,55 @@ pub fn confirm_scroll(
     window: WebviewWindow,
     selecting: State<'_, Selecting>,
 ) -> Result<(), String> {
-    let (info, rect) = with_screen(&window, &selecting, |s| {
+    let chosen = hand_over(&app, &window, &selecting)?;
+    scroll_window::start(
+        &app,
+        chosen.info,
+        chosen.rect,
+        chosen.options,
+        chosen.windows,
+    );
+    Ok(())
+}
+
+/// 고른 영역으로 영상 녹화를 시작한다.
+#[tauri::command]
+pub fn confirm_record(
+    app: AppHandle,
+    window: WebviewWindow,
+    selecting: State<'_, Selecting>,
+) -> Result<(), String> {
+    let chosen = hand_over(&app, &window, &selecting)?;
+    record_window::start(&app, chosen.info, chosen.rect, chosen.windows);
+    Ok(())
+}
+
+/// 다른 화면에 넘기는 선택 결과.
+struct Chosen {
+    info: MonitorInfo,
+    rect: Rect,
+    options: ShotOptions,
+    /// 아직 열려 있는 선택 창.
+    windows: Vec<String>,
+}
+
+/// 선택을 끝내되 창은 남긴다. 받는 쪽이 자기 화면을 그린 뒤에 닫아야 끊겨 보이지 않는다.
+fn hand_over(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    selecting: &Selecting,
+) -> Result<Chosen, String> {
+    let (info, rect) = with_screen(window, selecting, |s| {
         s.selector.rect().map(|rect| (s.info, rect))
     })?
     .ok_or("먼저 영역을 고르세요")?;
-    let session = take(&app).ok_or("영역 선택이 이미 끝났습니다")?;
-    let labels: Vec<String> = session.screens.keys().cloned().collect();
-    // 선택 표시가 끊겨 보이지 않도록, 선택 창은 캡처 영역 표시가 그려진 뒤에 닫는다.
-    scroll_window::start(&app, info, rect, session.options, labels);
-    Ok(())
+    let session = take(app).ok_or("영역 선택이 이미 끝났습니다")?;
+    Ok(Chosen {
+        info,
+        rect,
+        options: session.options,
+        windows: session.screens.keys().cloned().collect(),
+    })
 }
 
 /// 번호에 해당하는 모니터의 정지 화면 전체를 저장한다.
@@ -515,7 +568,7 @@ pub fn open(
     app: &AppHandle,
     options: ShotOptions,
     mode: StartMode,
-    scroll: bool,
+    purpose: Purpose,
 ) -> anyhow::Result<()> {
     let selecting = app.state::<Selecting>();
     if lock(&selecting.session).is_some() {
@@ -545,7 +598,7 @@ pub fn open(
             settings,
             options,
             mode,
-            scroll,
+            purpose,
             ready: HashSet::new(),
             started,
         });

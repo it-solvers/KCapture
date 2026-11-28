@@ -239,6 +239,13 @@ $('scroll').addEventListener('click', () => {
   }
   save('confirm_scroll');
 });
+$('record').addEventListener('click', () => {
+  if (!state.rect) {
+    showMessage('먼저 영역을 고르세요');
+    return;
+  }
+  save('confirm_record');
+});
 $('width').addEventListener('input', useFixed);
 $('height').addEventListener('input', useFixed);
 $('save-preset').addEventListener('click', () => {
@@ -257,10 +264,11 @@ async function start() {
   const mine = info.monitors.find((m) => m.number === info.number);
   image = { w: mine.width, h: mine.height };
   drawPresets(info.presets);
-  $('scroll').hidden = info.scroll;
-  if (info.scroll) {
-    // 영역을 정한 뒤 저장하지 않고 스크롤 캡처를 시작한다.
-    $('shot').textContent = '스크롤 캡처 시작';
+  $('scroll').hidden = info.purpose !== 'shot';
+  $('record').hidden = info.purpose === 'record';
+  if (info.purpose !== 'shot') {
+    // 영역을 정한 뒤 저장하지 않고 스크롤 캡처나 녹화를 시작한다.
+    $('shot').textContent = info.purpose === 'scroll' ? '스크롤 캡처 시작' : '● 녹화 시작';
     $('hint').querySelector('b').textContent = 'Space 또는 Enter 시작';
   }
   placeInfo(null);

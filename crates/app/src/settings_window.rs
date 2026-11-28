@@ -83,7 +83,7 @@ pub struct SettingsView {
     version: &'static str,
 }
 
-fn hotkey_rows(keys: &HotkeySettings) -> [(&'static str, &'static str, &str); 6] {
+fn hotkey_rows(keys: &HotkeySettings) -> [(&'static str, &'static str, &str); 7] {
     [
         ("region_capture", "영역 선택 캡처", &keys.region_capture),
         (
@@ -102,6 +102,7 @@ fn hotkey_rows(keys: &HotkeySettings) -> [(&'static str, &'static str, &str); 6]
             &keys.scroll_capture,
         ),
         ("record", "영상 녹화 시작·정지", &keys.record),
+        ("pause_record", "녹화 일시정지·계속", &keys.pause_record),
         ("open_library", "캡처 목록 열기", &keys.open_library),
     ]
 }
@@ -254,7 +255,7 @@ mod tests {
         assert!(views[1].warning.unwrap().contains("등록하지 못했"));
         assert!(views[2].warning.is_none());
         if cfg!(target_os = "macos") {
-            assert!(views[5].warning.unwrap().contains("macOS"));
+            assert!(views[6].warning.unwrap().contains("macOS"));
         }
     }
 

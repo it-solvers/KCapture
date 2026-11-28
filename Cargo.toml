@@ -12,6 +12,7 @@ publish = false
 KCapture-capture = { path = "crates/capture" }
 KCapture-core = { path = "crates/core" }
 KCapture-platform = { path = "crates/platform" }
+KCapture-record = { path = "crates/record" }
 KCapture-scroll = { path = "crates/scroll" }
 
 [workspace.lints.rust]

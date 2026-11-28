@@ -114,6 +114,7 @@ fn hotkeys(settings: &Settings) -> Vec<(&'static str, String)> {
         ("고정 크기 캡처", &keys.fixed_size_capture),
         ("스크롤 캡처 시작·끝내기", &keys.scroll_capture),
         ("영상 녹화 시작·정지", &keys.record),
+        ("녹화 일시정지·계속", &keys.pause_record),
         ("캡처 목록 열기", &keys.open_library),
     ]
     .map(|(name, key)| (name, kcapture_platform::shortcut_label(key)))
@@ -223,7 +224,7 @@ mod tests {
     #[test]
     fn lists_all_hotkeys() {
         let list = hotkeys(&Settings::default());
-        assert_eq!(list.len(), 6);
-        assert_eq!(list[5].0, "캡처 목록 열기");
+        assert_eq!(list.len(), 7);
+        assert_eq!(list[6].0, "캡처 목록 열기");
     }
 }

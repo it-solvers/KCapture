@@ -8,6 +8,7 @@ publish.workspace = true
 KCapture-capture.workspace = true
 KCapture-platform.workspace = true
 KCapture-scroll.workspace = true
+KCapture-record.workspace = true
 KCapture-core.workspace = true
 anyhow = "1.0.105"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }

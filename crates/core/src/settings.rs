@@ -148,6 +148,8 @@ pub struct HotkeySettings {
     pub scroll_capture: String,
     /// 영상 녹화 시작·정지.
     pub record: String,
+    /// 녹화 일시정지·계속.
+    pub pause_record: String,
     /// 캡처 목록 열기.
     pub open_library: String,
 }
@@ -161,6 +163,7 @@ impl Default for HotkeySettings {
             fixed_size_capture: key(3),
             scroll_capture: key(4),
             record: key(5),
+            pause_record: key(6),
             open_library: "Alt+Shift+L".to_owned(),
         }
     }
@@ -202,7 +205,7 @@ impl From<FrameRate> for u32 {
     }
 }
 
-/// 영상 화질. 내부 화질 값은 M7에서 정한다.
+/// 영상 화질. 실제 화질 값은 녹화 크레이트가 정한다.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum VideoQuality {

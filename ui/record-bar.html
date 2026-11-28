@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>K캡처 녹화 조작</title>
+  <link rel="stylesheet" href="record.css">
+</head>
+<body class="bar">
+  <div class="row">
+    <span id="dot" aria-hidden="true"></span>
+    <span id="time" role="status">00:00</span>
+    <button id="pause" type="button" title="일시정지" aria-label="일시정지">
+      <svg id="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+      <svg id="resume-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 4l13 8-13 8z"/></svg>
+    </button>
+    <button id="stop" class="stop" type="button" title="정지하고 저장" aria-label="정지하고 저장">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>
+    </button>
+    <button id="cancel" class="line" type="button" title="취소 (Esc)" aria-label="취소" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <script src="record-bar.js"></script>
+</body>
+</html>

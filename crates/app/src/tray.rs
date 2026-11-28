@@ -16,7 +16,8 @@ use tauri::{App, AppHandle};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::cli::ShotOptions;
-use crate::select::{self, StartMode};
+use crate::record_window::{self, Phase, RecordCommand};
+use crate::select::{self, Purpose, StartMode};
 use crate::{gui, library_window, notify, onboarding, scroll_window, settings_window};
 
 /// 메뉴나 알림 창이 사라진 뒤에 화면을 찍도록 기다리는 시간.
@@ -30,6 +31,8 @@ enum Action {
     FixedSize,
     Scroll,
     Record,
+    /// 녹화 일시정지·계속. 녹화 중 메뉴에만 있다.
+    Pause,
     Library,
     Settings,
     Quit,
@@ -54,20 +57,6 @@ const MENU: [Entry; 11] = [
 ];
 
 impl Action {
-    /// 아직 만들지 않은 기능은 흐리게 표시하고 단축키도 잡지 않는다.
-    fn available(self) -> bool {
-        matches!(
-            self,
-            Self::Region
-                | Self::FullScreen
-                | Self::FixedSize
-                | Self::Scroll
-                | Self::Library
-                | Self::Settings
-                | Self::Quit
-        )
-    }
-
     fn hotkey(self, keys: &HotkeySettings) -> Option<&str> {
         match self {
             Self::Region => Some(&keys.region_capture),
@@ -75,6 +64,7 @@ impl Action {
             Self::FixedSize => Some(&keys.fixed_size_capture),
             Self::Scroll => Some(&keys.scroll_capture),
             Self::Record => Some(&keys.record),
+            Self::Pause => Some(&keys.pause_record),
             Self::Library => Some(&keys.open_library),
             Self::Settings => Some("CmdOrCtrl+,"),
             Self::Quit => Some("CmdOrCtrl+Q"),
@@ -87,6 +77,9 @@ impl Action {
     }
 }
 
+/// 평소 메뉴에는 없지만 단축키는 받는 일. (일, 이름)
+const HIDDEN_KEYS: [(Action, &str); 1] = [(Action::Pause, "녹화 일시정지·계속")];
+
 /// 메뉴에 보여 주는 최근 파일 수.
 const RECENT: usize = 2;
 const RECENT_PREFIX: &str = "recent:";
@@ -96,11 +89,16 @@ pub fn start_region(app: &AppHandle) {
     perform(app, Action::Region);
 }
 
+/// 녹화할 영역을 고른다. 목록 화면의 단추에서 쓴다.
+pub fn start_record(app: &AppHandle) {
+    perform(app, Action::Record);
+}
+
 /// 최근 파일 목록이 바뀌었으므로 메뉴를 다시 만든다.
 pub fn refresh_menu(app: &AppHandle) {
-    let Some(tray) = app.tray_by_id("main") else {
+    if app.tray_by_id("main").is_none() {
         return;
-    };
+    }
     let keys = match default_config_path().and_then(|p| Settings::load(&p)) {
         Ok(settings) => settings.hotkeys,
         // 설정을 읽지 못하면 메뉴를 그대로 둔다. 이유는 설정을 여는 곳에서 알린다.
@@ -109,8 +107,7 @@ pub fn refresh_menu(app: &AppHandle) {
             return;
         }
     };
-    let updated = build_menu(app, &keys).and_then(|menu| tray.set_menu(Some(menu)));
-    if let Err(e) = updated {
+    if let Err(e) = set_menu(app, &keys) {
         eprintln!("메뉴를 고치지 못했습니다: {e}");
     }
 }
@@ -119,11 +116,13 @@ pub fn refresh_menu(app: &AppHandle) {
 static CAPTURING: AtomicBool = AtomicBool::new(false);
 
 fn perform(app: &AppHandle, action: Action) {
-    if !action.available() {
-        return;
-    }
     if action == Action::Quit {
-        app.exit(0);
+        // 녹화 중이면 저장한 뒤에 끝낸다.
+        if record_window::is_active(app) {
+            record_window::stop_and_quit(app);
+        } else {
+            app.exit(0);
+        }
         return;
     }
     if action == Action::Settings {
@@ -132,6 +131,18 @@ fn perform(app: &AppHandle, action: Action) {
     }
     if action == Action::Library {
         library_window::open(app);
+        return;
+    }
+    // 녹화 중에는 녹화 키만 받고, 다른 캡처는 시작하지 않는다.
+    if record_window::is_active(app) {
+        match action {
+            Action::Record => record_window::send(app, RecordCommand::Stop),
+            Action::Pause => record_window::send(app, RecordCommand::Pause),
+            _ => {}
+        }
+        return;
+    }
+    if action == Action::Pause {
         return;
     }
     // 스크롤 캡처 중에는 스크롤 키로 끝내고, 다른 캡처는 받지 않는다.
@@ -160,8 +171,8 @@ fn perform(app: &AppHandle, action: Action) {
 fn capture(app: &AppHandle, action: Action) -> anyhow::Result<()> {
     let options = ShotOptions::default();
     match action {
-        Action::Region => select::open(app, options, StartMode::Region, false),
-        Action::FixedSize => select::open(app, options, StartMode::Fixed, false),
+        Action::Region => select::open(app, options, StartMode::Region, Purpose::Shot),
+        Action::FixedSize => select::open(app, options, StartMode::Fixed, Purpose::Shot),
         Action::FullScreen => {
             let capturer = system_capturer();
             match capturer.monitors()?.as_slice() {
@@ -171,10 +182,11 @@ fn capture(app: &AppHandle, action: Action) -> anyhow::Result<()> {
                     notify::deliver(app, frame, settings, options);
                     Ok(())
                 }
-                _ => select::open(app, options, StartMode::Full, false),
+                _ => select::open(app, options, StartMode::Full, Purpose::Shot),
             }
         }
-        Action::Scroll => select::open(app, options, StartMode::Region, true),
+        Action::Scroll => select::open(app, options, StartMode::Region, Purpose::Scroll),
+        Action::Record => select::open(app, options, StartMode::Region, Purpose::Record),
         _ => Ok(()),
     }
 }
@@ -186,9 +198,7 @@ fn build_menu(app: &AppHandle, keys: &HotkeySettings) -> tauri::Result<Menu<taur
             menu.append(&PredefinedMenuItem::separator(app)?)?;
             continue;
         };
-        let item = |accelerator: Option<&str>| {
-            MenuItem::with_id(app, id, text, action.available(), accelerator)
-        };
+        let item = |accelerator: Option<&str>| MenuItem::with_id(app, id, text, true, accelerator);
         // 단축키 표기가 잘못돼도 메뉴는 보여 준다. 잘못된 값은 등록할 때 알린다.
         let item = item(action.hotkey(keys)).or_else(|_| item(None))?;
         menu.append(&item)?;
@@ -202,6 +212,153 @@ fn build_menu(app: &AppHandle, keys: &HotkeySettings) -> tauri::Result<Menu<taur
         }
     }
     Ok(menu)
+}
+
+/// 녹화 중 메뉴의 글. 시간이 바뀌어도 열린 메뉴가 닫히지 않도록 글만 고친다.
+struct RecordingMenu {
+    title: MenuItem<tauri::Wry>,
+    pause: MenuItem<tauri::Wry>,
+}
+
+/// 녹화 중이면 그 메뉴를 담는다.
+#[derive(Default)]
+pub struct RecordingTray(Mutex<Option<RecordingMenu>>);
+
+/// 시간 표시. 한 시간이 넘으면 시를 붙인다.
+fn clock(seconds: u64) -> String {
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes:02}:{seconds:02}")
+    }
+}
+
+fn build_recording_menu(
+    app: &AppHandle,
+    keys: &HotkeySettings,
+) -> tauri::Result<(Menu<tauri::Wry>, RecordingMenu)> {
+    let menu = Menu::new(app)?;
+    let item = |id: &str, text: &str, enabled: bool, key: Option<&str>| {
+        MenuItem::with_id(app, id, text, enabled, key)
+            .or_else(|_| MenuItem::with_id(app, id, text, enabled, None::<&str>))
+    };
+    let title = item("recording", "● 녹화 중", false, None)?;
+    let pause = item("pause", "일시정지", true, Some(&keys.pause_record))?;
+    menu.append(&title)?;
+    menu.append(&pause)?;
+    menu.append(&item(
+        "record",
+        "■ 정지하고 저장",
+        true,
+        Some(&keys.record),
+    )?)?;
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    for (id, text) in [
+        ("region", "영역 선택 캡처"),
+        ("full", "전체 화면 캡처"),
+        ("scroll", "스크롤 캡처"),
+    ] {
+        menu.append(&item(id, text, false, None)?)?;
+    }
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&item(
+        "library",
+        "캡처 목록 열기…",
+        true,
+        Some(&keys.open_library),
+    )?)?;
+    menu.append(&item("settings", "설정…", true, Some("CmdOrCtrl+,"))?)?;
+    menu.append(&item("quit", "녹화 저장 후 K캡처 종료", true, None)?)?;
+    Ok((menu, RecordingMenu { title, pause }))
+}
+
+fn current_keys() -> HotkeySettings {
+    default_config_path()
+        .and_then(|p| Settings::load(&p))
+        .map(|s| s.hotkeys)
+        .unwrap_or_default()
+}
+
+/// 지금 상태(평소 또는 녹화 중)에 맞는 메뉴를 단다.
+fn set_menu(app: &AppHandle, keys: &HotkeySettings) -> tauri::Result<()> {
+    let Some(tray) = app.tray_by_id("main") else {
+        return Ok(());
+    };
+    let recording = if record_window::is_active(app) {
+        let (menu, parts) = build_recording_menu(app, keys)?;
+        tray.set_menu(Some(menu))?;
+        Some(parts)
+    } else {
+        tray.set_menu(Some(build_menu(app, keys)?))?;
+        None
+    };
+    if let Some(state) = app.try_state::<RecordingTray>() {
+        *state.0.lock().unwrap_or_else(PoisonError::into_inner) = recording;
+    }
+    Ok(())
+}
+
+/// 녹화 상태에 맞춰 메뉴 막대의 아이콘, 시간, 메뉴를 바꾼다.
+pub fn show_recording(app: &AppHandle) {
+    let handle = app.clone();
+    // 메뉴 막대는 화면 조작 스레드에서 고친다.
+    let result = app.run_on_main_thread(move || {
+        if let Err(e) = update_recording(&handle) {
+            eprintln!("메뉴 막대를 고치지 못했습니다: {e}");
+        }
+    });
+    if let Err(e) = result {
+        eprintln!("메뉴 막대를 고치지 못했습니다: {e}");
+    }
+}
+
+fn update_recording(app: &AppHandle) -> tauri::Result<()> {
+    let Some(tray) = app.tray_by_id("main") else {
+        return Ok(());
+    };
+    let progress = record_window::progress(app);
+    let recording = progress.filter(|p| p.phase != Phase::Countdown);
+    let shown = app
+        .try_state::<RecordingTray>()
+        .is_some_and(|s| s.0.lock().unwrap_or_else(PoisonError::into_inner).is_some());
+    // 시작하거나 끝날 때만 아이콘과 메뉴를 갈아 끼운다.
+    if shown != progress.is_some() {
+        let (icon, template) = if progress.is_some() {
+            (include_bytes!("../icons/tray-record.png").as_slice(), false)
+        } else {
+            (include_bytes!("../icons/tray.png").as_slice(), true)
+        };
+        tray.set_icon(Some(Image::from_bytes(icon)?))?;
+        tray.set_icon_as_template(template)?;
+        set_menu(app, &current_keys())?;
+    }
+    let time = recording.map(|p| clock(p.seconds));
+    tray.set_title(Some(time.as_deref().unwrap_or("")))?;
+    if let (Some(progress), Some(state)) = (progress, app.try_state::<RecordingTray>())
+        && let Some(menu) = state
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+    {
+        let title = match progress.phase {
+            Phase::Countdown => "녹화를 준비하는 중".to_owned(),
+            Phase::Saving => "저장하는 중…".to_owned(),
+            Phase::Recording if progress.paused => {
+                format!("❚❚ 일시정지 {}", clock(progress.seconds))
+            }
+            Phase::Recording => format!("● 녹화 중 {}", clock(progress.seconds)),
+        };
+        menu.title.set_text(title)?;
+        menu.pause.set_text(if progress.paused {
+            "계속 녹화"
+        } else {
+            "일시정지"
+        })?;
+        menu.pause.set_enabled(progress.phase == Phase::Recording)?;
+    }
+    Ok(())
 }
 
 /// 등록하지 못한 단축키. 설정 화면에서 보여 준다.
@@ -227,8 +384,12 @@ fn register_hotkeys(app: &AppHandle, keys: &HotkeySettings) -> Vec<String> {
     pause_hotkeys(app);
     let mut failed = Vec::new();
     let mut failed_keys = Vec::new();
-    for (action, _, text) in MENU.into_iter().flatten() {
-        if !action.available() || !action.is_global() {
+    let listed = MENU
+        .into_iter()
+        .flatten()
+        .map(|(action, _, text)| (action, text));
+    for (action, text) in listed.chain(HIDDEN_KEYS) {
+        if !action.is_global() {
             continue;
         }
         let Some(key) = action.hotkey(keys) else {
@@ -255,12 +416,11 @@ fn register_hotkeys(app: &AppHandle, keys: &HotkeySettings) -> Vec<String> {
 
 /// 바뀐 단축키를 등록하고 메뉴의 단축키 표시를 고친다. 메뉴 막대 앱이 아니면 아무것도 하지 않는다.
 pub fn reload(app: &AppHandle, keys: &HotkeySettings) {
-    let Some(tray) = app.tray_by_id("main") else {
+    if app.tray_by_id("main").is_none() {
         return;
-    };
+    }
     register_hotkeys(app, keys);
-    let updated = build_menu(app, keys).and_then(|menu| tray.set_menu(Some(menu)));
-    if let Err(e) = updated {
+    if let Err(e) = set_menu(app, keys) {
         eprintln!("메뉴를 고치지 못했습니다: {e}");
     }
 }
@@ -291,8 +451,10 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
             let action = MENU
                 .into_iter()
                 .flatten()
-                .find(|(_, id, _)| event.id() == id);
-            if let Some((action, _, _)) = action {
+                .find(|(_, id, _)| event.id() == id)
+                .map(|(action, ..)| action)
+                .or_else(|| (event.id() == "pause").then_some(Action::Pause));
+            if let Some(action) = action {
                 perform(app, action);
             }
         })
@@ -332,20 +494,22 @@ mod tests {
         let parsed: Vec<Shortcut> = MENU
             .into_iter()
             .flatten()
-            .filter(|(action, ..)| action.is_global())
-            .map(|(action, ..)| Shortcut::from_str(action.hotkey(&keys).unwrap()).unwrap())
+            .map(|(action, ..)| action)
+            .chain(HIDDEN_KEYS.map(|(action, _)| action))
+            .filter(|action| action.is_global())
+            .map(|action| Shortcut::from_str(action.hotkey(&keys).unwrap()).unwrap())
             .collect();
-        assert_eq!(parsed.len(), 6);
-        assert!(Action::Scroll.available());
-        assert!(Action::Library.available() && Action::Library.is_global());
-        assert!(Action::Settings.available() && !Action::Settings.is_global());
+        assert_eq!(parsed.len(), 7);
+        assert!(Action::Library.is_global() && !Action::Settings.is_global());
         for (i, a) in parsed.iter().enumerate() {
             assert!(parsed[i + 1..].iter().all(|b| b != a));
         }
     }
 
     #[test]
-    fn unfinished_features_are_disabled() {
-        assert!(!Action::Record.available());
+    fn recording_time_shows_hours_only_when_needed() {
+        assert_eq!(clock(5), "00:05");
+        assert_eq!(clock(754), "12:34");
+        assert_eq!(clock(3_725), "1:02:05");
     }
 }

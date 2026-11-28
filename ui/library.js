@@ -37,6 +37,14 @@ function sizeText(bytes) {
   return `${Math.max(1, Math.round(bytes / 1024))}KB`;
 }
 
+// 영상 길이. 예: 3:05, 1:02:07
+function lengthText(seconds) {
+  const two = (n) => String(n).padStart(2, '0');
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  return hours ? `${hours}:${two(minutes)}:${two(seconds % 60)}` : `${minutes}:${two(seconds % 60)}`;
+}
+
 async function reload() {
   try {
     library = await invoke('library_list');
@@ -79,7 +87,7 @@ function dateText(date) {
 }
 
 function row(item) {
-  const meta = [KIND[item.kind], item.dimensions && item.dimensions.join('×'), sizeText(item.size), item.time]
+  const meta = [KIND[item.kind], item.dimensions && item.dimensions.join('×'), item.seconds != null && lengthText(item.seconds), sizeText(item.size), item.time]
     .filter(Boolean).join(' · ');
   const box = el('input', {
     type: 'checkbox', checked: checked.has(item.name), ariaLabel: `${item.name} 선택`,
@@ -116,7 +124,7 @@ function emptyView() {
     el('div', { textContent: `단축키 ${library.capture_key ?? ''}로 영역을 선택해 캡처하거나 메뉴 막대의 K캡처 아이콘에서 시작하세요` }),
     el('div', { className: 'actions' },
       el('button', { type: 'button', className: 'primary', textContent: '영역 선택 캡처 시작', onclick: () => invoke('library_capture').catch((e) => showMessage(String(e))) }),
-      el('button', { type: 'button', className: 'secondary', textContent: '영상 녹화 시작', disabled: true, title: '준비 중' })));
+      el('button', { type: 'button', className: 'secondary', textContent: '영상 녹화 시작', onclick: () => invoke('library_record').catch((e) => showMessage(String(e))) })));
 }
 
 function render() {

@@ -108,7 +108,7 @@ function keysTab() {
       }),
       el('button', { type: 'button', className: 'btn', textContent: '변경', onclick: () => startCapture(key.target) }));
   });
-  return [...rows, el('div', { className: 'foot', textContent: '변경을 누른 뒤 원하는 키 조합을 누르면 바뀝니다. 기본값은 제안입니다. 영상 녹화 단축키는 해당 기능이 추가되면 동작합니다.' })];
+  return [...rows, el('div', { className: 'foot', textContent: '변경을 누른 뒤 원하는 키 조합을 누르면 바뀝니다. 기본값은 제안입니다.' })];
 }
 
 function videoTab({ video }) {
@@ -117,12 +117,12 @@ function videoTab({ video }) {
       segment(video.frame_rate, [[15, '15'], [30, '30'], [60, '60']], (v) => change('frame_rate', v))),
     row('화질', '강의 복습용은 보통을 권장합니다',
       segment(video.quality, [['low', '낮음'], ['medium', '보통'], ['high', '높음']], (v) => change('quality', v))),
-    toggleRow('시스템 소리 녹음', '강의 영상의 소리를 함께 저장합니다', video.system_audio, 'system_audio'),
+    toggleRow('시스템 소리 녹음', '강의 영상의 소리를 함께 저장합니다(소리 녹음은 준비 중입니다)', video.system_audio, 'system_audio'),
     row('소리 입력 장치', '장치 선택은 녹음 기능과 함께 제공합니다',
       el('button', { type: 'button', className: 'btn', textContent: '기본 출력 장치 ▾', disabled: true })),
-    toggleRow('마이크 녹음', '', video.microphone, 'microphone'),
-    toggleRow('마우스 커서 포함', '', video.show_cursor, 'show_cursor'),
-    toggleRow('클릭 효과 표시', '마우스를 누를 때 커서 주위에 원이 퍼집니다. 사용 설명 영상에 유용합니다', video.show_clicks, 'show_clicks'),
+    toggleRow('마이크 녹음', '준비 중입니다', video.microphone, 'microphone'),
+    toggleRow('마우스 커서 포함', '준비 중입니다. 지금 녹화한 영상에는 커서가 없습니다', video.show_cursor, 'show_cursor'),
+    toggleRow('클릭 효과 표시', '마우스를 누를 때 커서 주위에 원이 퍼집니다(준비 중입니다)', video.show_clicks, 'show_clicks'),
     toggleRow('시작 전 3초 카운트다운', '', video.countdown, 'countdown'),
     el('div', { className: 'notice', textContent: '저작권 보호(DRM) 영상은 검은 화면으로 녹화될 수 있습니다. 이는 운영체제와 브라우저의 제한이며 K캡처는 이를 우회하지 않습니다.' }),
   ];
