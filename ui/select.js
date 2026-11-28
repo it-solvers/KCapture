@@ -168,6 +168,16 @@ function fullScreen() {
   document.activeElement.blur();
 }
 
+// 녹화는 영역을 끌어 놓으면 바로 준비 화면으로 간다. 실수로 만든 아주 작은 영역은 넘기지 않는다.
+const SMALLEST = 32;
+
+function startRecordingSetup() {
+  const rect = state.rect;
+  if (info.purpose === 'record' && rect && rect.w >= SMALLEST && rect.h >= SMALLEST) {
+    save('confirm_record');
+  }
+}
+
 const stage = $('stage');
 stage.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
@@ -189,7 +199,7 @@ stage.addEventListener('pointermove', (event) => {
 const endDrag = (event) => {
   if (!dragging) return;
   dragging = false;
-  pointer('end', event, null);
+  pointer('end', event, null).then(startRecordingSetup);
 };
 stage.addEventListener('pointerup', endDrag);
 stage.addEventListener('pointercancel', endDrag);
@@ -265,11 +275,15 @@ async function start() {
   image = { w: mine.width, h: mine.height };
   drawPresets(info.presets);
   $('scroll').hidden = info.purpose !== 'shot';
-  $('record').hidden = info.purpose === 'record';
-  if (info.purpose !== 'shot') {
-    // 영역을 정한 뒤 저장하지 않고 스크롤 캡처나 녹화를 시작한다.
-    $('shot').textContent = info.purpose === 'scroll' ? '스크롤 캡처 시작' : '● 녹화 준비';
-    $('hint').querySelector('b').textContent = info.purpose === 'scroll' ? 'Space 또는 Enter 시작' : 'Space 또는 Enter 다음';
+  if (info.purpose === 'scroll') {
+    // 영역을 정한 뒤 저장하지 않고 스크롤 캡처를 시작한다.
+    $('shot').textContent = '스크롤 캡처 시작';
+    $('hint').querySelector('b').textContent = 'Space 또는 Enter 시작';
+  }
+  if (info.purpose === 'record') {
+    // 고를 것이 없으므로 아래 단추를 두지 않는다.
+    $('dock').querySelector('.bar:last-child').hidden = true;
+    $('hint').replaceChildren(Object.assign(document.createElement('b'), { textContent: '끌어서 녹화할 영역을 고르세요' }), ' · 놓으면 녹화 준비 · Esc 취소');
   }
   placeInfo(null);
   $('cards').replaceChildren(...info.monitors.map((m) => {
