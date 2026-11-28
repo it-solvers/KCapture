@@ -6,13 +6,28 @@ const { invoke } = window.__TAURI__.core;
 const appWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
 const region = document.getElementById('region');
 
-const count = document.getElementById('count');
-const notice = document.getElementById('notice');
+const leader = document.getElementById('leader');
+const number = document.getElementById('number');
+const sweep = document.getElementById('sweep');
+// 부채꼴을 그리는 원의 둘레. 선의 굵기가 반지름의 두 배라 원판처럼 칠해진다.
+const AROUND = 2 * Math.PI * sweep.r.baseVal.value;
+let counted = 0;
+
+// 영화 필름의 카운트다운처럼 1초마다 부채꼴이 한 바퀴 돌고 숫자가 바뀐다.
+function countDown(left) {
+  number.textContent = left;
+  sweep.getAnimations().forEach((a) => a.cancel());
+  sweep.animate([{ strokeDashoffset: AROUND }, { strokeDashoffset: 0 }], { duration: 1000, fill: 'forwards' });
+  number.animate([{ transform: 'scale(1.25)', opacity: 0.4 }, { transform: 'scale(1)', opacity: 1 }], { duration: 180 });
+}
 
 function render(progress) {
-  count.hidden = progress.phase !== 'countdown';
-  count.textContent = progress.count;
-  notice.hidden = count.hidden;
+  leader.hidden = progress.phase !== 'countdown';
+  if (leader.hidden) counted = 0;
+  else if (progress.count !== counted) {
+    counted = progress.count;
+    countDown(counted);
+  }
   // 시작 전에는 점선으로 아직 녹화하지 않음을 알린다.
   region.classList.toggle('waiting', ['waiting', 'countdown'].includes(progress.phase));
   region.classList.toggle('editable', progress.phase === 'waiting');
@@ -29,6 +44,9 @@ function place(next) {
   const [x, y, w, h] = area;
   Object.assign(region.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
   region.classList.toggle('low', y < GRIP_ABOVE);
+  // 카운트다운 원의 크기와 안내의 너비는 영역에 맞춘다.
+  leader.style.setProperty('--text', `${Math.max(Math.min(w - 24, 520), 260)}px`);
+  leader.style.setProperty('--dial', `${Math.round(Math.min(Math.max(Math.min(w * 0.4, h * 0.55), 110), 260))}px`);
 }
 
 // 끈 거리만큼 바꾼 영역. 화면을 벗어나지 않고 너무 작아지지 않게 한다.

@@ -7,8 +7,19 @@
 </head>
 <body class="border">
   <div id="region" hidden>
-    <div id="count" role="status" hidden></div>
-    <p id="notice" role="note" hidden>영역 안의 움직임은 모두 녹화됩니다</p>
+    <div id="leader" hidden>
+      <div id="count" role="status">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="face" cx="100" cy="100" r="99"/>
+          <circle id="sweep" cx="100" cy="100" r="49.5" transform="rotate(-90 100 100)"/>
+          <path class="cross" d="M100 1V199M1 100H199"/>
+          <circle class="ring" cx="100" cy="100" r="86"/>
+          <circle class="ring" cx="100" cy="100" r="70"/>
+          <text id="number" x="100" y="102"></text>
+        </svg>
+      </div>
+      <p id="notice" role="note">영역 안의 움직임은 모두 녹화됩니다</p>
+    </div>
     <div class="grip" data-d="move">✥ 이동</div>
     <i class="handle nw" data-d="nw"></i><i class="handle ne" data-d="ne"></i>
     <i class="handle w" data-d="w"></i><i class="handle e" data-d="e"></i>
