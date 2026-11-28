@@ -521,7 +521,9 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
     }
     // 컴퓨터를 끄거나 로그아웃할 때 녹화 중이면 먼저 묻는다.
     let asked = handle.clone();
-    if !kcapture_platform::guard_quit(Box::new(move || record_window::allow_system_quit(&asked))) {
+    if !kcapture_platform::guard_quit(Box::new(move |system| {
+        record_window::allow_system_quit(&asked, system)
+    })) {
         eprintln!("종료 확인을 준비하지 못했습니다");
     }
     // 지난번에 끝내지 못한 녹화가 있으면 되살릴지 묻는다.

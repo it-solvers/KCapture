@@ -148,15 +148,34 @@ mod mac {
         })
     }
 
-    type QuitAnswer = Box<dyn Fn() -> bool + Send + Sync>;
+    type QuitAnswer = Box<dyn Fn(bool) -> bool + Send + Sync>;
     static QUIT_ANSWER: OnceLock<QuitAnswer> = OnceLock::new();
+
+    /// 지금 처리 중인 끝내기 요청에 이유(`kAEQuitReason`)가 붙어 있는지 본다. 로그아웃·재시동·
+    /// 시스템 종료일 때만 붙고, Dock의 "종료"나 ⌘Q에는 없다.
+    fn system_is_quitting() -> bool {
+        autoreleasepool(|_| {
+            // SAFETY: Foundation의 공개 메서드를 문서의 형식대로 부른다. 처리 중인 이벤트가
+            // 없으면 nil이 오고, nil에 보낸 메시지는 nil을 돌려준다.
+            unsafe {
+                let manager: *mut AnyObject =
+                    msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+                let event: *mut AnyObject = msg_send![manager, currentAppleEvent];
+                let keyword = u32::from_be_bytes(*b"why?");
+                let reason: *mut AnyObject =
+                    msg_send![event, attributeDescriptorForKeyword: keyword];
+                !reason.is_null()
+            }
+        })
+    }
 
     extern "C-unwind" fn should_terminate(
         _this: &AnyObject,
         _command: Sel,
         _app: *mut AnyObject,
     ) -> usize {
-        if QUIT_ANSWER.get().is_none_or(|answer| answer()) {
+        let system = system_is_quitting();
+        if QUIT_ANSWER.get().is_none_or(|answer| answer(system)) {
             TERMINATE.1
         } else {
             TERMINATE.0
@@ -227,10 +246,11 @@ pub fn ask(title: &str, message: &str, buttons: &[&str]) -> Option<usize> {
     mac::ask(title, message, buttons)
 }
 
-/// 컴퓨터 끄기·로그아웃처럼 OS가 프로그램을 끝내려 할 때 `answer`에 먼저 묻는다. 거짓이면
-/// 끝내기를 멈춘다. 메인 스레드에서 한 번만 부른다.
+/// OS의 방식으로 프로그램을 끝내려 할 때 `answer`에 먼저 묻는다. 넘기는 값은 로그아웃·재시동·
+/// 시스템 종료 때문이면 참, Dock의 "종료"처럼 이 프로그램만 끝내면 거짓이다. `answer`가
+/// 거짓을 돌려주면 끝내기를 멈춘다. 메인 스레드에서 한 번만 부른다.
 #[cfg(target_os = "macos")]
-pub fn guard_quit(answer: Box<dyn Fn() -> bool + Send + Sync>) -> bool {
+pub fn guard_quit(answer: Box<dyn Fn(bool) -> bool + Send + Sync>) -> bool {
     mac::guard_quit(answer)
 }
 
@@ -260,7 +280,7 @@ pub fn ask(_title: &str, _message: &str, _buttons: &[&str]) -> Option<usize> {
 
 /// 종료 가로채기. 이 운영체제에서는 아직 지원하지 않는다.
 #[cfg(not(target_os = "macos"))]
-pub fn guard_quit(_answer: Box<dyn Fn() -> bool + Send + Sync>) -> bool {
+pub fn guard_quit(_answer: Box<dyn Fn(bool) -> bool + Send + Sync>) -> bool {
     false
 }
 

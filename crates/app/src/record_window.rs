@@ -180,12 +180,19 @@ pub fn request_quit(app: &AppHandle) {
     }
 }
 
-/// 컴퓨터 끄기·로그아웃처럼 OS가 끝내려 할 때 묻는다. 끝내도 되면 참이며, 그때는 녹화를
-/// 저장한 뒤에 돌아온다. 메인 스레드에서 부른다.
-pub fn allow_system_quit(app: &AppHandle) -> bool {
+/// OS의 방식으로 끝내려 할 때 묻는다. `system`은 컴퓨터 끄기·로그아웃 때문인지 알린다.
+/// 지금 끝내도 되면 참이며, 컴퓨터를 끄는 경우에는 녹화를 저장한 뒤에 돌아온다. 녹화 중에
+/// Dock의 "종료"처럼 이 프로그램만 끝내려 하면 메뉴의 종료와 같이 묻고 거짓을 돌려준다.
+/// 메인 스레드에서 부른다.
+pub fn allow_system_quit(app: &AppHandle, system: bool) -> bool {
     let Some(progress) = progress(app).filter(|p| p.phase == Phase::Recording) else {
         return true;
     };
+    if !system {
+        // 끝내기로 답하면 녹화 작업이 저장을 마친 뒤 스스로 프로그램을 끝낸다.
+        request_quit(app);
+        return false;
+    }
     let message = format!(
         "지금 끄면 녹화가 중단됩니다. 중단해도 지금까지 녹화한 {} 분량은 저장합니다.",
         spoken(progress.seconds)
@@ -454,8 +461,8 @@ fn record(
     let temp = options.temp.clone();
     let recorder = Recorder::start(source, options, overlay)?;
     let mut watch = record_safety::Watch::new(info.id.0, temp);
-    // 녹화하는 동안에는 OS가 묻지 않고 끝내지 못하게 한다. 끝나면 되돌린다.
-    let _guard = NoSuddenQuit::new();
+    // 녹화하는 동안에는 OS가 끝내기 전에 먼저 묻게 한다. 끝나면 되돌린다.
+    let _guard = QuitGuard::new(app);
     let mut discard = false;
     progress.phase = Phase::Recording;
     progress.count = 0;
@@ -520,20 +527,44 @@ fn record(
     Ok(())
 }
 
-/// 살아 있는 동안 OS의 즉시 종료를 막는다.
-struct NoSuddenQuit;
+/// 살아 있는 동안 OS가 묻지 않고 프로그램을 끝내지 못하게 한다.
+///
+/// macOS는 Dock에 없는 메뉴 막대 앱을 로그아웃을 되돌릴 수 없게 된 뒤에야 끝낸다. 질문 창을
+/// 띄우고 로그아웃을 취소할 수 있도록, 살아 있는 동안에는 Dock에 보이는 앱으로 바꾼다.
+struct QuitGuard<'a> {
+    app: &'a AppHandle,
+}
 
-impl NoSuddenQuit {
-    fn new() -> Self {
+impl<'a> QuitGuard<'a> {
+    fn new(app: &'a AppHandle) -> Self {
         kcapture_platform::set_sudden_termination(false);
-        Self
+        show_in_dock(app, true);
+        Self { app }
     }
 }
 
-impl Drop for NoSuddenQuit {
+impl Drop for QuitGuard<'_> {
     fn drop(&mut self) {
+        show_in_dock(self.app, false);
         kcapture_platform::set_sudden_termination(true);
     }
+}
+
+/// Dock에 보이는 앱과 메뉴 막대 앱을 오간다. macOS가 아니면 아무것도 하지 않는다.
+fn show_in_dock(app: &AppHandle, shown: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let policy = if shown {
+            tauri::ActivationPolicy::Regular
+        } else {
+            tauri::ActivationPolicy::Accessory
+        };
+        if let Err(e) = app.set_activation_policy(policy) {
+            eprintln!("Dock 표시를 바꾸지 못했습니다: {e}");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, shown);
 }
 
 /// 저장 결과를 알린다.
