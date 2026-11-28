@@ -8,6 +8,11 @@ publish.workspace = true
 name = "kcapture_scroll"
 
 [dependencies]
+KCapture-core.workspace = true
+thiserror = "2"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
