@@ -60,7 +60,7 @@ impl Drop for LiveCursor {
 }
 
 /// `window` 창에 커서를 보여 주기 시작한다. `region_at`은 영역 왼쪽 위의 화면 좌표다.
-/// `paused`가 참인 동안에는 그리지 않고 원래 커서를 보여 준다.
+/// `paused`가 참이거나 질문 창이 떠 있는 동안에는 그리지 않고 원래 커서를 보여 준다.
 pub fn start(
     app: &AppHandle,
     window: &'static str,
@@ -114,10 +114,9 @@ fn run(
             }
         }
         let pointer = source.as_mut().map(|s| s.sample()).unwrap_or_default();
-        let drawn = pointer
-            .position
-            .zip(pointer.cursor)
-            .filter(|_| !paused.load(Ordering::SeqCst));
+        // 질문 창이 떠 있으면 대신 그린 커서가 움직이지 않으므로 원래 커서를 써야 한다.
+        let paused = paused.load(Ordering::SeqCst) || kcapture_platform::is_asking();
+        let drawn = pointer.position.zip(pointer.cursor).filter(|_| !paused);
         let at = drawn.as_ref().map(|&((x, y), _)| {
             (
                 region_at.0 + f64::from(x) / info.scale,
@@ -134,6 +133,11 @@ fn run(
                 data: sprite.data.clone(),
             })
         });
+        // 그리는 동안에만 원래 커서를 숨긴다. 다시 보이게 되었을 수 있어 그리는 동안은 계속 부른다.
+        if at.is_some() || hidden {
+            hidden = at.is_some();
+            kcapture_platform::set_cursor_hidden(hidden);
+        }
         if at != last || picture.is_some() || pointer.clicked {
             last = at;
             let live = Live {
@@ -146,11 +150,6 @@ fn run(
                 eprintln!("화면에 커서를 보여 주지 못했습니다: {e}");
                 break;
             }
-        }
-        // 그리는 동안에만 원래 커서를 숨긴다. 다시 보이게 되었을 수 있어 그리는 동안은 계속 부른다.
-        if at.is_some() || hidden {
-            hidden = at.is_some();
-            kcapture_platform::set_cursor_hidden(hidden);
         }
         thread::sleep(TICK);
     }

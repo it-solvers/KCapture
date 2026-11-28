@@ -38,6 +38,7 @@ pub fn free_space(_path: &Path) -> Option<u64> {
 mod mac {
     use std::ffi::{CStr, c_char, c_void};
     use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use core_graphics::display::CGDisplay;
     use objc2::rc::autoreleasepool;
@@ -120,6 +121,9 @@ mod mac {
         })
     }
 
+    /// 질문 창이 답을 기다리는 중인지 여부.
+    pub static ASKING: AtomicBool = AtomicBool::new(false);
+
     pub fn ask(title: &str, message: &str, buttons: &[&str]) -> Option<usize> {
         autoreleasepool(|_| {
             // SAFETY: 메인 스레드임을 확인한 뒤 AppKit의 공개 메서드를 문서의 형식대로 부른다.
@@ -139,7 +143,9 @@ mod mac {
                 }
                 let window: *mut AnyObject = msg_send![alert, window];
                 let _: () = msg_send![window, setLevel: ALERT_LEVEL];
+                ASKING.store(true, Ordering::SeqCst);
                 let answer: isize = msg_send![alert, runModal];
+                ASKING.store(false, Ordering::SeqCst);
                 let _: () = msg_send![alert, release];
                 usize::try_from(answer - FIRST_BUTTON)
                     .ok()
@@ -244,6 +250,19 @@ pub fn screen_unavailable(id: u32) -> bool {
 #[cfg(target_os = "macos")]
 pub fn ask(title: &str, message: &str, buttons: &[&str]) -> Option<usize> {
     mac::ask(title, message, buttons)
+}
+
+/// [`ask`]의 질문 창이 떠 있는지 여부. 그동안에는 화면 조작 스레드가 멈춰 있어, 화면에 대신
+/// 그리는 것들이 갱신되지 않는다.
+#[cfg(target_os = "macos")]
+pub fn is_asking() -> bool {
+    mac::ASKING.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// 질문 창 여부. 이 운영체제에서는 질문 창이 없다.
+#[cfg(not(target_os = "macos"))]
+pub fn is_asking() -> bool {
+    false
 }
 
 /// OS의 방식으로 프로그램을 끝내려 할 때 `answer`에 먼저 묻는다. 넘기는 값은 로그아웃·재시동·
