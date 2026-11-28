@@ -42,6 +42,8 @@ const SCROLL_STEP: i32 = 60;
 const SCROLL_INTERVAL: Duration = Duration::from_millis(30);
 /// 스크롤을 보낸 뒤 이 시간 동안 새 행이 없으면 화면이 멈춘 것으로 본다.
 const SETTLED: Duration = Duration::from_millis(500);
+/// 캡처 영역 표시가 그려지기를 기다리는 최대 시간.
+const DRAW_WAIT: Duration = Duration::from_millis(1500);
 /// 선택 화면이 사라질 때까지 기다리는 시간.
 const CLOSE_WAIT: Duration = Duration::from_millis(300);
 /// 클립보드와 알림의 작은 그림을 만드는 최대 크기(바이트).
@@ -110,6 +112,8 @@ pub struct ScrollView {
 struct Active {
     commands: Sender<ScrollCommand>,
     view: ScrollView,
+    /// 캡처 영역 표시가 그려졌음을 알리는 곳.
+    drawn: Sender<()>,
 }
 
 /// 진행 중인 스크롤 캡처. 없으면 `None`.
@@ -174,7 +178,15 @@ fn bar_position(region: (f64, f64, f64, f64), screen: (f64, f64)) -> (f64, f64) 
 }
 
 /// 영역 위에 테두리와 막대를 띄우고 스크롤 캡처를 시작한다.
-pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, options: ShotOptions) {
+///
+/// `close_selector`는 테두리가 그려진 뒤(실패해도 한 번은) 불러 선택 화면을 닫는다.
+pub fn start(
+    app: &AppHandle,
+    info: MonitorInfo,
+    rect: Rect,
+    options: ShotOptions,
+    close_selector: impl FnOnce(&AppHandle) + Send + 'static,
+) {
     let (commands, receiver) = channel();
     let view = ScrollView {
         region: region_in_view(&info, rect),
@@ -184,20 +196,32 @@ pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, options: ShotOption
             ..Progress::default()
         },
     };
+    let (drawn, wait_drawn) = channel();
     {
         let state = app.state::<Scrolling>();
         let mut active = lock(&state.0);
         if active.is_some() {
+            drop(active);
+            close_selector(app);
             return;
         }
-        *active = Some(Active { commands, view });
+        *active = Some(Active {
+            commands,
+            view,
+            drawn,
+        });
     }
     let app = app.clone();
     // 화면 수집과 창 만들기는 화면 조작 스레드를 막지 않는 곳에서 한다.
     thread::spawn(move || {
-        // 선택 창이 다 닫히기 전에 창을 만들면, 키로 시작했을 때 새 창이 함께 사라진다.
-        thread::sleep(CLOSE_WAIT);
-        let result = open_windows(&app, &info, view.region).and_then(|()| {
+        // 선택 창을 닫는 중에 새 창을 만들면 새 창이 함께 사라지므로, 먼저 만들고 닫는다.
+        let opened = open_windows(&app, &info, view.region);
+        if opened.is_ok() && wait_drawn.recv_timeout(DRAW_WAIT).is_err() {
+            eprintln!("캡처 영역 표시가 늦어 선택 화면을 먼저 닫습니다");
+        }
+        close_selector(&app);
+        let result = opened.and_then(|()| {
+            thread::sleep(CLOSE_WAIT);
             register_keys(&app);
             record(&app, &info, rect, &options, view, &receiver)
         });
@@ -552,6 +576,15 @@ fn report(app: &AppHandle, settings: &Settings, saved: &[SavedImage]) {
     } else if settings.save.notify_after_save {
         let small = picture.and_then(|f| thumbnail(&f, (144, 96)).ok());
         notify::announce(app, stored, (first.width, first.height), small);
+    }
+}
+
+/// 캡처 영역 표시가 화면에 그려졌다.
+#[tauri::command]
+pub fn scroll_drawn(scrolling: State<'_, Scrolling>) {
+    if let Some(active) = lock(&scrolling.0).as_ref() {
+        // 이미 기다리기를 끝냈으면 받는 쪽이 없어도 된다.
+        let _ = active.drawn.send(());
     }
 }
 

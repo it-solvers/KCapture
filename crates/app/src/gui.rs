@@ -102,6 +102,7 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
             select::confirm,
             select::confirm_scroll,
             scroll_window::scroll_view,
+            scroll_window::scroll_drawn,
             scroll_window::scroll_command,
             select::capture_monitor,
             select::cancel,

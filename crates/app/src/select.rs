@@ -377,13 +377,23 @@ pub fn save_preset(
 
 /// 선택 화면을 닫고 상태를 비운다.
 fn end(app: &AppHandle) -> Option<Session> {
-    let session = lock(&app.state::<Selecting>().session).take()?;
-    for name in session.screens.keys() {
-        if let Some(window) = app.get_webview_window(name) {
+    let session = take(app)?;
+    close_windows(app, session.screens.keys());
+    Some(session)
+}
+
+fn close_windows(app: &AppHandle, labels: impl IntoIterator<Item = impl AsRef<str>>) {
+    for label in labels {
+        if let Some(window) = app.get_webview_window(label.as_ref()) {
             // 이미 닫히는 중이면 실패해도 된다.
             let _ = window.destroy();
         }
     }
+}
+
+/// 창은 그대로 두고 상태만 비운다.
+fn take(app: &AppHandle) -> Option<Session> {
+    let session = lock(&app.state::<Selecting>().session).take()?;
     if let Err(e) = save_fixed_size(session.settings.fixed_size) {
         eprintln!("고정 크기를 저장하지 못했습니다: {e}");
         crate::notify::show_message(app, "고정 크기를 저장하지 못했습니다", &e.to_string());
@@ -434,10 +444,12 @@ pub fn confirm_scroll(
         s.selector.rect().map(|rect| (s.info, rect))
     })?
     .ok_or("먼저 영역을 고르세요")?;
-    let options = end(&app)
-        .map(|s| s.options)
-        .ok_or("영역 선택이 이미 끝났습니다")?;
-    scroll_window::start(&app, info, rect, options);
+    let session = take(&app).ok_or("영역 선택이 이미 끝났습니다")?;
+    let labels: Vec<String> = session.screens.keys().cloned().collect();
+    // 선택 표시가 끊겨 보이지 않도록, 선택 창은 캡처 영역 표시가 그려진 뒤에 닫는다.
+    scroll_window::start(&app, info, rect, session.options, move |app| {
+        close_windows(app, &labels);
+    });
     Ok(())
 }
 
