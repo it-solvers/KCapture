@@ -7,7 +7,7 @@ use std::ffi::c_void;
 ///
 /// `window`는 살아 있는 `NSWindow`를 가리켜야 하고, 화면 조작(메인) 스레드에서 불러야 한다.
 #[cfg(target_os = "macos")]
-pub unsafe fn raise_above_menu_bar(window: *mut c_void, layer: u8) {
+pub unsafe fn raise_above_menu_bar(window: *mut c_void, layer: u16) {
     use objc2::msg_send;
     use objc2::runtime::AnyObject;
 
@@ -20,7 +20,7 @@ pub unsafe fn raise_above_menu_bar(window: *mut c_void, layer: u8) {
     // SAFETY: 호출자가 살아 있는 NSWindow와 메인 스레드를 보장한다.
     unsafe {
         let window = window.cast::<AnyObject>();
-        let _: () = msg_send![window, setLevel: LEVEL + isize::from(layer)];
+        let _: () = msg_send![window, setLevel: LEVEL + layer as isize];
     }
 }
 
@@ -30,7 +30,7 @@ pub unsafe fn raise_above_menu_bar(window: *mut c_void, layer: u8) {
 ///
 /// 포인터를 사용하지 않는다.
 #[cfg(not(target_os = "macos"))]
-pub unsafe fn raise_above_menu_bar(_window: *mut c_void, _layer: u8) {}
+pub unsafe fn raise_above_menu_bar(_window: *mut c_void, _layer: u16) {}
 
 /// 창의 불투명도를 바꾼다(0은 안 보임, 1은 그대로). 한 번의 화면 갱신에 여러 창을 맞바꿀 때 쓴다.
 ///

@@ -39,8 +39,8 @@ const CURSOR_SIZE: (f64, f64) = (340.0, 300.0);
 const GAP: f64 = 8.0;
 /// 끄기 전에 영상 저장을 기다리는 최대 시간.
 const SAVE_WAIT: Duration = Duration::from_secs(120);
-/// 테두리 창의 높이. 펼쳐진 메뉴보다 위다.
-const TOP_LAYER: u8 = 200;
+/// 테두리 창의 높이. 펼쳐진 메뉴와 macOS의 로그아웃 확인 창(1000)보다 위다.
+const TOP_LAYER: u16 = 1000;
 /// 화면이 그려지기를 기다리는 최대 시간.
 const DRAW_WAIT: Duration = Duration::from_millis(1500);
 /// 시작 전에 세는 수.

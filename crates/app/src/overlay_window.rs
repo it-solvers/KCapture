@@ -67,7 +67,7 @@ fn set_alpha(window: &WebviewWindow, alpha: f64) {
 pub fn raise(
     window: &WebviewWindow,
     at: LogicalPosition<f64>,
-    above_menu_bar: Option<u8>,
+    above_menu_bar: Option<u16>,
 ) -> tauri::Result<()> {
     let target = window.clone();
     window.run_on_main_thread(move || {
