@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use kcapture_audio::{AudioError, AudioSource, Chunk};
 use kcapture_capture::{CaptureError, FrameSource};
 use kcapture_core::{Frame, PixelFormat};
-use kcapture_record::{Options, RecordError, Recorder, find_ffmpeg, recover};
+use kcapture_record::{Options, RecordError, Recorder, Sounds, find_ffmpeg, recover};
 
 /// 한 번만 화면을 주고 이후에는 바뀌지 않는 화면. `fail_after`가 지나면 오류를 낸다.
 struct Still {
@@ -116,7 +116,7 @@ fn records_still_screen_without_paused_time() {
     // 홀수 크기는 1픽셀 줄어든다.
     let recorder = Recorder::start(
         Still::boxed(101, 51, None),
-        None,
+        Sounds::default(),
         folder.options(&ffmpeg),
         None,
     )
@@ -147,7 +147,8 @@ fn source_failure_keeps_what_was_recorded() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let folder = Folder::new("fail");
     let source = Still::boxed(64, 48, Some(Duration::from_millis(600)));
-    let recorder = Recorder::start(source, None, folder.options(&ffmpeg), None).unwrap();
+    let recorder =
+        Recorder::start(source, Sounds::default(), folder.options(&ffmpeg), None).unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     while !recorder.is_finished() {
         assert!(Instant::now() < deadline);
@@ -163,8 +164,13 @@ fn cut_off_temp_file_can_be_recovered() {
     let Some(ffmpeg) = ffmpeg() else { return };
     let folder = Folder::new("recover");
     let options = folder.options(&ffmpeg);
-    let recorder =
-        Recorder::start(Still::boxed(64, 48, None), None, options.clone(), None).unwrap();
+    let recorder = Recorder::start(
+        Still::boxed(64, 48, None),
+        Sounds::default(),
+        options.clone(),
+        None,
+    )
+    .unwrap();
     thread::sleep(Duration::from_millis(5500));
     // 끝내기 전의 임시 파일을 복사해 끝을 잘라, 강제 종료로 남은 파일을 흉내 낸다.
     let mut data = fs::read(&options.temp).unwrap();
@@ -185,7 +191,12 @@ fn never_overwrites_an_existing_file() {
     let folder = Folder::new("exists");
     let options = folder.options(&ffmpeg);
     fs::write(&options.output, "keep").unwrap();
-    let result = Recorder::start(Still::boxed(64, 48, None), None, options.clone(), None);
+    let result = Recorder::start(
+        Still::boxed(64, 48, None),
+        Sounds::default(),
+        options.clone(),
+        None,
+    );
     assert!(matches!(result, Err(RecordError::AlreadyExists(_))));
     assert_eq!(fs::read_to_string(&options.output).unwrap(), "keep");
 }
@@ -196,7 +207,7 @@ fn interruption_saves_and_keeps_the_reason() {
     let folder = Folder::new("interrupt");
     let recorder = Recorder::start(
         Still::boxed(64, 48, None),
-        None,
+        Sounds::default(),
         folder.options(&ffmpeg),
         None,
     )
@@ -247,7 +258,10 @@ fn sound_is_as_long_as_the_video_without_paused_time() {
     let folder = Folder::new("sound");
     let recorder = Recorder::start(
         Still::boxed(64, 48, None),
-        Some(Box::new(Hum(Instant::now()))),
+        Sounds {
+            system: Some(Box::new(Hum(Instant::now()))),
+            microphone: None,
+        },
         folder.options(&ffmpeg),
         None,
     )
@@ -265,4 +279,29 @@ fn sound_is_as_long_as_the_video_without_paused_time() {
     assert!((sound - video).abs() < 0.1, "{sound} {video}");
     assert!(!folder.0.join("temp/a.mp4").exists());
     assert!(!folder.0.join("temp/a.pcm").exists());
+}
+
+#[test]
+fn computer_sound_and_microphone_become_one_track() {
+    let Some(ffmpeg) = ffmpeg() else { return };
+    let folder = Folder::new("mix");
+    let sounds = Sounds {
+        system: Some(Box::new(Hum(Instant::now()))),
+        microphone: Some(Box::new(Hum(Instant::now()))),
+    };
+    let recorder = Recorder::start(
+        Still::boxed(64, 48, None),
+        sounds,
+        folder.options(&ffmpeg),
+        None,
+    )
+    .unwrap();
+    thread::sleep(Duration::from_millis(1200));
+    let outcome = recorder.stop().unwrap();
+
+    let video = outcome.duration.as_secs_f64();
+    let sound = sound_seconds(&ffmpeg, &outcome.path).unwrap();
+    assert!((sound - video).abs() < 0.1, "{sound} {video}");
+    assert!(!folder.0.join("temp/a.pcm").exists());
+    assert!(!folder.0.join("temp/a.mic.pcm").exists());
 }

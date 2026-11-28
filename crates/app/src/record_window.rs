@@ -24,6 +24,7 @@ use crate::record_adjust::{self, Region};
 use crate::record_live;
 use crate::record_pointer::ScreenPointer;
 use crate::record_safety::{self, Problem};
+use crate::record_sound;
 use crate::shot::{self, Stored};
 use crate::{gui, library_window, notify, select, tray};
 
@@ -521,25 +522,13 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
         pointer: Box::new(pointer),
     });
     // 첫 장면부터 소리가 담기도록 미리 녹음을 시작한다. 시작 전의 소리는 버려진다.
-    let sound = if settings.video.system_audio {
-        match kcapture_audio::system_audio() {
-            Ok(sound) => Some(sound),
-            Err(e) => {
-                // 소리를 가져오지 못해도 영상 녹화는 포기하지 않는다.
-                let message = format!("{e}. 소리 없이 녹화합니다.");
-                notify::show_message(app, "소리를 녹음하지 못합니다", &message);
-                None
-            }
-        }
-    } else {
-        None
-    };
+    let sounds = record_sound::start(app, &settings.video);
     if settings.video.countdown && !count_down(app, progress, messages) {
         println!("녹화를 취소했습니다");
         return Ok(());
     }
     let (temp, output) = (options.temp.clone(), options.output.clone());
-    let recorder = Recorder::start(source, sound, options, overlay)?;
+    let recorder = Recorder::start(source, sounds, options, overlay)?;
     let mut watch = record_safety::Watch::new(info.id.0, temp.clone());
     // 녹화하는 동안에는 OS가 끝내기 전에 먼저 묻게 한다. 끝나면 되돌린다.
     let _guard = QuitGuard::new(app);

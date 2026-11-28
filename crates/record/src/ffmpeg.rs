@@ -15,8 +15,11 @@ use kcapture_audio::RATE;
 use kcapture_core::settings::VideoQuality;
 
 use crate::RecordError;
-use crate::sound::audio_path;
+use crate::sound::audio_paths;
 
+/// 컴퓨터 소리와 마이크를 하나로 합치는 FFmpeg 필터.
+const MIX: &str =
+    "[1:a][2:a]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.97:level=false[sound]";
 /// 소리를 압축하는 비트 전송률.
 const AUDIO_BITRATE: &str = "160k";
 
@@ -223,26 +226,33 @@ pub(crate) fn remux(
     if output.exists() {
         return Err(RecordError::AlreadyExists(output.to_path_buf()));
     }
-    let sound = audio_path(temp);
-    let with_sound = std::fs::metadata(&sound).is_ok_and(|m| m.len() > 0);
+    let sounds: Vec<PathBuf> = audio_paths(temp)
+        .into_iter()
+        .filter(|path| std::fs::metadata(path).is_ok_and(|m| m.len() > 0))
+        .collect();
     let mut command = FfmpegCommand::new_with_path(ffmpeg);
     command.args(["-n", "-i"]).arg(temp);
-    if with_sound {
+    for sound in &sounds {
         command
-            .args([
-                "-f",
-                "s16le",
-                "-ar",
-                &RATE.to_string(),
-                "-ch_layout",
-                "stereo",
-                "-i",
-            ])
-            .arg(&sound)
-            .args(["-map", "0:v", "-map", "1:a", "-c:v", "copy"])
-            .args(["-c:a", "aac", "-b:a", AUDIO_BITRATE]);
-    } else {
-        command.args(["-map", "0", "-c", "copy"]);
+            .args(["-f", "s16le", "-ar", &RATE.to_string()])
+            .args(["-ch_layout", "stereo", "-i"])
+            .arg(sound);
+    }
+    match sounds.len() {
+        0 => {
+            command.args(["-map", "0", "-c", "copy"]);
+        }
+        count => {
+            if count == 1 {
+                command.args(["-map", "0:v", "-map", "1:a"]);
+            } else {
+                // 크기를 줄이지 않고 더한 뒤, 넘치는 부분만 눌러 찢어지는 소리를 막는다.
+                command
+                    .args(["-filter_complex", MIX])
+                    .args(["-map", "0:v", "-map", "[sound]"]);
+            }
+            command.args(["-c:v", "copy", "-c:a", "aac", "-b:a", AUDIO_BITRATE]);
+        }
     }
     command.args(["-movflags", "+faststart"]).arg(output);
     if let Err(e) = Process::spawn(&mut command, progress).and_then(Process::finish) {
@@ -256,10 +266,12 @@ pub(crate) fn remux(
 
 /// 녹화의 임시 파일(영상과 소리)을 지운다. 영상 임시 파일이 없으면 오류다.
 pub fn discard(temp: &Path) -> std::io::Result<()> {
-    // 소리를 녹음하지 않았으면 없는 것이 정상이다.
-    match std::fs::remove_file(audio_path(temp)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-        _ => {}
+    for sound in audio_paths(temp) {
+        // 녹음하지 않은 소리는 없는 것이 정상이다.
+        match std::fs::remove_file(sound) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
     }
     std::fs::remove_file(temp)
 }

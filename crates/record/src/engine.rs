@@ -8,7 +8,6 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use kcapture_audio::AudioSource;
 use kcapture_capture::FrameSource;
 use kcapture_core::Frame;
 
@@ -16,7 +15,7 @@ use crate::RecordError;
 use crate::decor::{Decorator, PointerSource, RippleSize};
 use crate::ffmpeg::{Encoder, remux};
 use crate::pacer::Pacer;
-use crate::sound::{Track, audio_path};
+use crate::sound::{Sounds, Track, tracks};
 
 /// 첫 화면을 기다리는 시간.
 const FIRST_FRAME_WAIT: Duration = Duration::from_secs(5);
@@ -105,11 +104,11 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    /// 첫 화면을 받아 크기를 정하고 녹화를 시작한다. `sound`가 있으면 소리를 함께 녹음하고,
+    /// 첫 화면을 받아 크기를 정하고 녹화를 시작한다. `sounds`의 소리를 함께 녹음하고,
     /// `overlay`가 있으면 장면에 마우스를 그린다.
     pub fn start(
         mut source: Box<dyn FrameSource>,
-        sound: Option<Box<dyn AudioSource>>,
+        sounds: Sounds,
         options: Options,
         overlay: Option<Overlay>,
     ) -> Result<Self, RecordError> {
@@ -134,17 +133,7 @@ impl Recorder {
                 fs::create_dir_all(folder)?;
             }
         }
-        let sound_file = audio_path(&options.temp);
-        let track = match sound {
-            Some(sound) => Some(Track::create(sound, &sound_file)?),
-            None => {
-                // 같은 이름의 지난 소리가 남아 있으면 이번 영상에 섞이지 않게 한다.
-                match fs::remove_file(&sound_file) {
-                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-                    _ => None,
-                }
-            }
-        };
+        let mut tracks = tracks(sounds, &options.temp)?;
         let encoder = Encoder::start(
             &options.ffmpeg,
             size,
@@ -171,19 +160,11 @@ impl Recorder {
                 latest: &latest,
                 decorator,
             };
-            let mut track = track;
-            let interrupted = encode(
-                encoder,
-                &options,
-                &receiver,
-                pictures,
-                track.as_mut(),
-                &shared,
-            );
+            let interrupted = encode(encoder, &options, &receiver, pictures, &mut tracks, &shared);
             done.store(true, Ordering::SeqCst);
             // 수집 스레드는 화면 수집을 끝낸 뒤 돌아온다.
             let _ = collector.join();
-            finish(options, track, &shared, interrupted)
+            finish(options, tracks, &shared, interrupted)
         });
         Ok(Self {
             control,
@@ -299,7 +280,7 @@ fn encode(
     options: &Options,
     control: &Receiver<Control>,
     mut pictures: Pictures<'_>,
-    mut track: Option<&mut Track>,
+    tracks: &mut [Track],
     status: &Mutex<Status>,
 ) -> Option<String> {
     let mut pacer = Pacer::new(options.fps, Instant::now());
@@ -318,9 +299,7 @@ fn encode(
         count.elapsed = pacer.elapsed(Instant::now());
         count.paused = pacer.is_paused();
         *lock(status) = count;
-        if let Some(track) = &mut track
-            && let Err(e) = track.collect(&pacer)
-        {
+        if let Err(e) = tracks.iter_mut().try_for_each(|t| t.collect(&pacer)) {
             break Some(format!("소리를 저장하지 못했습니다: {e}"));
         }
         if error.is_some() || stopping {
@@ -334,7 +313,7 @@ fn encode(
         match control.recv_timeout(wait) {
             Ok(Control::Pause) => {
                 // 멈추기 전까지의 소리를 먼저 쓴다. 실패하면 다음 번에 알게 된다.
-                if let Some(track) = &mut track {
+                for track in tracks.iter_mut() {
                     let _ = track.collect(&pacer);
                 }
                 pacer.pause(Instant::now());
@@ -365,7 +344,7 @@ fn encode(
 
 fn finish(
     options: Options,
-    track: Option<Track>,
+    tracks: Vec<Track>,
     status: &Arc<Mutex<Status>>,
     interrupted: Option<String>,
 ) -> Result<Outcome, RecordError> {
@@ -373,10 +352,14 @@ fn finish(
     let duration = Duration::from_secs_f64(last.frames as f64 / f64::from(options.fps.max(1)));
     lock(status).finishing = Some(0);
     // 소리의 끝을 정리하지 못해도 영상은 저장한다.
-    let sound_lost = track.and_then(|t| {
-        t.finish(duration)
-            .unwrap_or_else(|e| Some(format!("소리를 저장하지 못했습니다: {e}")))
-    });
+    let lost: Vec<String> = tracks
+        .into_iter()
+        .filter_map(|t| {
+            t.finish(duration)
+                .unwrap_or_else(|e| Some(format!("소리를 저장하지 못했습니다: {e}")))
+        })
+        .collect();
+    let sound_lost = (!lost.is_empty()).then(|| lost.join(" / "));
     let shared = Arc::clone(status);
     let report = Box::new(move |at: Duration| {
         let done = at.as_secs_f64() / duration.as_secs_f64().max(0.001);

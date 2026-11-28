@@ -14,11 +14,39 @@ const FRAME_BYTES: u64 = CHANNELS as u64 * 2;
 /// 녹음 시각과 파일의 위치가 이 표본 수(40ms) 안에서 다르면 이어 붙인다.
 const TOLERANCE: u64 = RATE as u64 / 25;
 
-/// 녹화 중에 소리를 쓰는 임시 파일. 영상 임시 파일 옆에 둔다.
+/// 함께 녹음할 소리. 없는 것은 녹음하지 않는다.
+#[derive(Default)]
+pub struct Sounds {
+    /// 컴퓨터에서 나는 소리.
+    pub system: Option<Box<dyn AudioSource>>,
+    /// 마이크.
+    pub microphone: Option<Box<dyn AudioSource>>,
+}
+
+/// 녹화 중에 컴퓨터 소리와 마이크를 쓰는 임시 파일. 영상 임시 파일 옆에 둔다.
 ///
 /// 머리말 없는 16비트 스테레오 표본이라 도중에 끊겨도 그때까지 읽을 수 있다.
-pub(crate) fn audio_path(temp: &Path) -> PathBuf {
-    temp.with_extension("pcm")
+pub(crate) fn audio_paths(temp: &Path) -> [PathBuf; 2] {
+    [temp.with_extension("pcm"), temp.with_extension("mic.pcm")]
+}
+
+/// 소리마다 임시 파일을 만든다. 쓰지 않는 소리의 지난 파일은 이번 영상에 섞이지 않게 지운다.
+pub(crate) fn tracks(sounds: Sounds, temp: &Path) -> io::Result<Vec<Track>> {
+    let [system, microphone] = audio_paths(temp);
+    let mut made = Vec::new();
+    for (source, path, name) in [
+        (sounds.system, system, "컴퓨터 소리"),
+        (sounds.microphone, microphone, "마이크"),
+    ] {
+        match source {
+            Some(source) => made.push(Track::create(source, &path, name)?),
+            None => match std::fs::remove_file(&path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            },
+        }
+    }
+    Ok(made)
 }
 
 fn frames(length: Duration) -> u64 {
@@ -27,6 +55,8 @@ fn frames(length: Duration) -> u64 {
 
 /// 녹음 중인 소리 하나.
 pub(crate) struct Track {
+    /// 사용자에게 알릴 때의 이름.
+    name: &'static str,
     source: Option<Box<dyn AudioSource>>,
     file: BufWriter<File>,
     /// 파일에 쓴 표본 묶음 수.
@@ -36,13 +66,18 @@ pub(crate) struct Track {
 }
 
 impl Track {
-    pub(crate) fn create(source: Box<dyn AudioSource>, path: &Path) -> io::Result<Self> {
+    pub(crate) fn create(
+        source: Box<dyn AudioSource>,
+        path: &Path,
+        name: &'static str,
+    ) -> io::Result<Self> {
         let file = OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
             .open(path)?;
         Ok(Self {
+            name,
             source: Some(source),
             file: BufWriter::new(file),
             written: 0,
@@ -60,7 +95,7 @@ impl Track {
         match source.drain() {
             Ok(chunks) => chunks.iter().try_for_each(|chunk| self.place(chunk, pacer)),
             Err(e) => {
-                self.lost = Some(e.to_string());
+                self.lost = Some(format!("{}: {e}", self.name));
                 self.source = None;
                 Ok(())
             }
@@ -158,7 +193,7 @@ mod tests {
             chunk(1500, 3),
             chunk(3000, 4),
         ]);
-        let Ok(mut track) = Track::create(Box::new(source), &path) else {
+        let Ok(mut track) = Track::create(Box::new(source), &path, "시험") else {
             panic!("임시 파일을 만들지 못했습니다");
         };
         let mut pacer = Pacer::new(10, start);

@@ -11,6 +11,7 @@ mod record_live;
 mod record_pointer;
 mod record_recovery;
 mod record_safety;
+mod record_sound;
 mod record_window;
 mod scroll_session;
 mod scroll_window;

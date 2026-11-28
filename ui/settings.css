@@ -28,6 +28,7 @@ h2 { margin: 0; font-size: 20px; }
 .toggle::after { content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 10px; background: #fff; }
 .toggle.on { background: #2563eb; }
 .toggle.on::after { left: 24px; }
+.toggle:disabled { opacity: .45; cursor: default; }
 input { height: 40px; box-sizing: border-box; padding: 0 10px; border: 1px solid #d4d4d8; border-radius: 8px; background: #fff; color: #18181b; font: inherit; font-size: 14px; text-align: right; user-select: text; -webkit-user-select: text; }
 input:disabled { opacity: .45; }
 input.wide { width: 220px; }

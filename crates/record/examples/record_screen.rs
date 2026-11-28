@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use kcapture_capture::{ScreenCapturer, system_capturer};
 use kcapture_core::{CaptureTarget, Rect};
-use kcapture_record::{Options, Recorder, crf, find_ffmpeg, temp_path};
+use kcapture_record::{Options, Recorder, Sounds, crf, find_ffmpeg, temp_path};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let numbers: Vec<u32> = std::env::args()
@@ -40,8 +40,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         temp: temp_path(&folder, &stem),
         output: folder.join(format!("{stem}.mp4")),
     };
-    let sound = kcapture_audio::system_audio()?;
-    let recorder = Recorder::start(capturer.watch_at(&target, fps)?, Some(sound), options, None)?;
+    // 환경 변수 KC_MIC이 있으면 마이크도 녹음한다.
+    let sounds = Sounds {
+        system: Some(kcapture_audio::system_audio()?),
+        microphone: std::env::var_os("KC_MIC")
+            .map(|_| kcapture_audio::microphone())
+            .transpose()?,
+    };
+    let recorder = Recorder::start(capturer.watch_at(&target, fps)?, sounds, options, None)?;
     for _ in 0..seconds {
         thread::sleep(Duration::from_secs(1));
         if recorder.is_finished() {

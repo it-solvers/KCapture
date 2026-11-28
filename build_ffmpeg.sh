@@ -59,7 +59,7 @@ options="--enable-gpl --enable-libx264
 --enable-encoder=libx264,wrapped_avframe,aac,pcm_s16le
 --enable-parser=h264,aac
 --enable-bsf=h264_mp4toannexb,extract_extradata,aac_adtstoasc
---enable-filter=crop,scale,format,null,aresample,aformat,anull,atrim"
+--enable-filter=crop,scale,format,null,aresample,aformat,anull,atrim,amix,alimiter"
 
 echo "== FFmpeg"
 (

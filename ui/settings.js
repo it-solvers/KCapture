@@ -61,6 +61,17 @@ function toggle(name, on, key) {
 
 const toggleRow = (name, desc, on, key) => row(name, desc, toggle(name, on, key));
 
+// 마이크 켜기·끄기. 지원하지 않는 macOS에서는 누를 수 없다.
+function microphoneRow(on) {
+  const supported = view.microphone_supported;
+  const control = toggle('마이크 녹음', on && supported, 'microphone');
+  control.disabled = !supported;
+  let desc = '내 목소리를 함께 녹음합니다. 시스템 설정의 사운드 > 입력에서 고른 마이크를 쓰며, 스피커 소리가 다시 들어가지 않게 헤드폰을 권합니다';
+  if (!supported) desc = '마이크 녹음은 macOS 15 이상에서 쓸 수 있습니다';
+  else if (on && !view.microphone_allowed) desc = '마이크 권한을 허용해야 녹음됩니다. 껐다가 다시 켜면 허용 안내나 시스템 설정이 열립니다';
+  return row('마이크 녹음', desc, control);
+}
+
 // 숫자 칸. 입력을 마치면(Enter 또는 다른 곳 클릭) 저장한다.
 function number(name, value, max, key, disabled) {
   return el('input', {
@@ -118,7 +129,7 @@ function videoTab({ video }) {
     row('화질', '강의 복습용은 보통을 권장합니다',
       segment(video.quality, [['low', '낮음'], ['medium', '보통'], ['high', '높음']], (v) => change('quality', v))),
     toggleRow('시스템 소리 녹음', '컴퓨터에서 나는 강의 영상의 소리를 함께 저장합니다', video.system_audio, 'system_audio'),
-    toggleRow('마이크 녹음', '준비 중입니다', video.microphone, 'microphone'),
+    microphoneRow(video.microphone),
     toggleRow('마우스 커서 포함', '영상에는 커서를 눈에 잘 띄도록 크게 넣습니다', video.show_cursor, 'show_cursor'),
     ...(video.show_cursor ? [row('커서 모양·색·크기', '', CursorPick.build(video, change))] : []),
     toggleRow('클릭 효과 표시', '마우스를 누를 때 커서 주위에 원이 퍼집니다. 사용 설명 영상에 유용합니다', video.show_clicks, 'show_clicks'),

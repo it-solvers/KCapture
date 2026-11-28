@@ -6,6 +6,7 @@ use kcapture_core::file_name::{CaptureKind, file_stem, numbered_file_name};
 use kcapture_core::settings::{
     HotkeySettings, ImageFormat, SettingChange, Settings, default_config_path, default_save_dir,
 };
+use kcapture_platform::{Permission, is_granted, open_permission_settings};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
@@ -81,6 +82,10 @@ pub struct SettingsView {
     preview: String,
     hotkeys: Vec<HotkeyView>,
     version: &'static str,
+    /// 마이크를 녹음할 수 있는 운영체제 판인지 여부.
+    microphone_supported: bool,
+    /// 마이크 권한을 허용했는지 여부.
+    microphone_allowed: bool,
 }
 
 fn hotkey_rows(keys: &HotkeySettings) -> [(&'static str, &'static str, &str); 7] {
@@ -168,6 +173,8 @@ fn view(app: &AppHandle, settings: Settings) -> Result<SettingsView, String> {
         preview: numbered_file_name(&stem, 1, extension),
         hotkeys: hotkey_views(&settings.hotkeys, &tray::failed_hotkeys(app)),
         version: env!("CARGO_PKG_VERSION"),
+        microphone_supported: kcapture_audio::microphone_supported(),
+        microphone_allowed: is_granted(Permission::Microphone),
         settings,
     })
 }
@@ -201,7 +208,12 @@ pub fn settings_change(app: AppHandle, change: SettingChange) -> Result<Settings
         }
         _ => false,
     };
+    let asks_microphone = matches!(change, SettingChange::Microphone(true));
     let settings = store(change)?;
+    // 마이크를 켤 때 권한을 받는다. 처음이면 허용 안내를, 거부한 적이 있으면 시스템 설정을 연다.
+    if asks_microphone && !is_granted(Permission::Microphone) {
+        open_permission_settings(Permission::Microphone).map_err(|e| e.to_string())?;
+    }
     if is_hotkey {
         tray::reload(&app, &settings.hotkeys);
     }
