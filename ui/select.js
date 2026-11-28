@@ -67,6 +67,7 @@ function render(view) {
   if (view.reduced) showMessage('모니터보다 커서 모니터 크기로 줄였습니다');
   if (!rect) {
     placeInfo(null);
+    placeDock(null);
     return;
   }
 
@@ -85,8 +86,34 @@ function render(view) {
   $('label-note').textContent = notes.join('  ·  ');
 
   const box = $('rect').getBoundingClientRect();
-  const label = $('label');
-  placeInfo($('rect').getBoundingClientRect());
+  placeInfo(box);
+  placeDock(box);
+}
+
+// 스크롤 캡처의 시작 단추는 녹화 준비 화면처럼 고른 영역 오른쪽 아래 바깥에 둔다. 자리가 없으면
+// 위, 그래도 없으면 안쪽 아래다. 끄는 동안에는 감춘다.
+function placeDock(box) {
+  const dock = $('dock');
+  if (!dock.classList.contains('mini')) return;
+  const shown = Boolean(box) && !dragging;
+  dock.querySelector('.bar:last-child').hidden = !shown;
+  dock.classList.toggle('near', shown);
+  if (!shown) {
+    dock.removeAttribute('style');
+    return;
+  }
+  const gap = 10;
+  const { offsetWidth: width, offsetHeight: height } = dock;
+  const left = Math.max(4, Math.min(box.right - width, window.innerWidth - width - 4));
+  let top = box.bottom + gap;
+  if (top + height > window.innerHeight) {
+    top = box.top - gap - height;
+    // 위에 있는 크기 표시와 겹치면 그 위로 올린다.
+    const info = $('info').getBoundingClientRect();
+    if (info.right > left && info.bottom > top && info.top < top + height) top = info.top - height - 6;
+    if (top < 0) top = box.bottom - gap - height;
+  }
+  Object.assign(dock.style, { left: `${left}px`, top: `${top}px` });
 }
 
 // 크기 표시와 키 안내를 한 줄로 놓는다. 영역 위에 자리가 없으면 영역 안쪽 위에,
@@ -242,6 +269,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 $('shot').addEventListener('click', confirmSelection);
+$('quit').addEventListener('click', () => invoke('cancel'));
 $('scroll').addEventListener('click', () => {
   if (!state.rect) {
     showMessage('먼저 영역을 고르세요');
@@ -279,6 +307,10 @@ async function start() {
     // 영역을 정한 뒤 저장하지 않고 스크롤 캡처를 시작한다.
     $('shot').textContent = '스크롤 캡처 시작';
     $('hint').querySelector('b').textContent = 'Space 또는 Enter 시작';
+    $('record').hidden = true;
+    $('quit').hidden = false;
+    $('dock').classList.add('mini');
+    placeDock(null);
   }
   if (info.purpose === 'record') {
     // 고를 것이 없으므로 아래 단추를 두지 않는다.

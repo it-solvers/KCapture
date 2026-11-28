@@ -37,6 +37,13 @@ button:disabled { cursor: default; opacity: .4; }
 .bar button#shot.ready:hover { background: #1e3a6e; }
 @keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(76, 141, 255, .85); } 100% { box-shadow: 0 0 0 12px rgba(76, 141, 255, 0); } }
 @media (prefers-reduced-motion: reduce) { .bar button#shot.ready { animation: none; box-shadow: 0 0 0 4px rgba(76, 141, 255, .5); } }
+/* 스크롤 캡처의 작은 단추. 녹화 준비 화면의 조작 단추와 같은 모양이며 고른 영역 곁에 둔다. */
+#dock.near { left: 0; bottom: auto; transform: none; align-items: flex-end; gap: 6px; }
+#dock.mini .bar:last-child { min-height: 0; gap: 7px; padding: 4px 5px; border: 1px solid #fff; border-radius: 22px; background: #18181b; box-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
+#dock.mini .bar:last-child button { height: 32px; padding: 0 14px; border: 0; border-radius: 16px; font-size: 13px; font-weight: 700; }
+#dock.mini #shot, #dock.mini #shot.ready { border: 0; background: #2563eb; }
+#dock.mini #shot.ready:hover { background: #1d4ed8; }
+#dock.mini #quit { width: 32px; padding: 0; background: #71717a; }
 .divider { width: 1px; height: 36px; background: #3f3f46; }
 .bar label { display: flex; align-items: center; gap: 8px; }
 .bar input { user-select: text; -webkit-user-select: text; cursor: text; width: 84px; height: 40px; border: 1px solid #4c8dff; background: #18181b; color: #fff; border-radius: 8px; font: inherit; font-size: 15px; text-align: center; }
