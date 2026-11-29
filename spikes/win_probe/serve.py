@@ -36,12 +36,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_PUT(self):
         if not self.allowed():
             return
-        match = re.fullmatch(r"/result/([A-Za-z0-9_.-]{1,80})", self.path)
         length = int(self.headers.get("Content-Length", "0"))
-        if not match or match.group(1).startswith(".") or not 0 <= length <= LIMIT:
+        if not 0 <= length <= LIMIT:
+            return self.send_error(413)
+        # 거절하더라도 내용을 먼저 받아야 윈도우 쪽에서 연결 끊김 대신 이유를 본다.
+        data = self.rfile.read(length)
+        # 요청 줄은 latin-1로 읽히므로 한글 파일 이름을 UTF-8로 되돌린다.
+        path = self.path.encode("latin-1").decode("utf-8", "replace")
+        match = re.fullmatch(r"/result/([\w.-]{1,80})", path)
+        if not match or match.group(1).startswith("."):
             return self.send_error(400)
         results.mkdir(parents=True, exist_ok=True)
-        (results / match.group(1)).write_bytes(self.rfile.read(length))
+        (results / match.group(1)).write_bytes(data)
         self.send_response(200)
         self.send_header("Content-Length", "0")
         self.end_headers()
