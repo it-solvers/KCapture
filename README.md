@@ -2,7 +2,7 @@
 
 <h1 align="center">K캡처 (KCapture)</h1>
 
-<p align="center"><b>화면·스크롤·동영상</b> — 인터넷 없이 쓰는 맥 캡처 앱</p>
+<p align="center"><b>화면·스크롤·동영상</b> — 인터넷 없이 쓰는 맥·윈도우 캡처 앱</p>
 
 <p align="center"><a href="https://github.com/it-solvers/KCapture/releases/latest"><b>⬇️ 최신 버전 내려받기</b></a></p>
 
@@ -24,11 +24,23 @@
 
 ## 필요한 환경
 
-- macOS 13 이상, **Apple 칩(M1 이후) 맥**
-- 마이크 녹음은 macOS 15 이상
-- 윈도우 버전은 아직 없습니다.
+| | macOS | Windows |
+|---|---|---|
+| 버전 | 13 이상, **Apple 칩(M1 이후) 맥** | 10(버전 1903) 이상, 64비트 |
+| 마이크 녹음 | macOS 15 이상 | 지원 |
+| 설치 파일 | `KCapture-버전-arm64.dmg` | `KCapture-버전-windows-x64-setup.exe` |
 
-## 설치
+내려받을 때는 내 컴퓨터에 맞는 **설치 파일 하나만** 받으면 됩니다.
+
+## 설치 (Windows)
+
+1. [릴리스 페이지](https://github.com/it-solvers/KCapture/releases/latest)에서 `KCapture-버전-windows-x64-setup.exe`를 내려받아 두 번 누릅니다.
+2. "Windows의 PC 보호" 창이 나오면 **추가 정보 → 실행**을 누릅니다(정식 코드 서명을 받지 않았습니다).
+3. 설치한 뒤 시작 메뉴에서 **K캡처**를 실행합니다. 작업 표시줄 오른쪽 아래(또는 `^` 안)에 아이콘이 생깁니다.
+
+단축키는 `Alt`+`Shift`+`1`~`6`, `L`이며 아래 사용법의 `⌥ ⇧` 자리에 `Alt` `Shift`를 씁니다. 윈도우판은 가상 컴퓨터의 Windows 11(Arm)에서 시험했고, **Windows 10과 실제 인텔·AMD PC에서는 시험하지 못했습니다.** 녹화 중에는 화면에 원래 커서가 함께 보입니다.
+
+## 설치 (macOS)
 
 1. [릴리스 페이지](https://github.com/it-solvers/KCapture/releases/latest)에서 `KCapture-버전-arm64.dmg`를 내려받습니다.
 2. 파일을 두 번 눌러 열고, **KCapture**를 **Applications**(응용 프로그램) 폴더로 끌어 놓습니다.
@@ -97,12 +109,15 @@ git clone https://github.com/it-solvers/KCapture.git
 cd KCapture
 sh make_app.sh   # target/KCapture.app
 sh make_dmg.sh   # 설치 파일(.dmg)
+sh make_installer.sh  # 윈도우 설치 파일(.exe), 맥에서 만듦
 sh check.sh      # 형식, clippy, 테스트
 ```
 
 처음 만들 때는 FFmpeg와 x264의 소스를 내려받아 빌드하므로 인터넷 연결과 몇 분의 시간이 필요합니다. "KCapture Dev"라는 자체 서명 인증서가 없으면 임시 서명을 씁니다.
 
-기술 구성: Rust, Tauri 2, ScreenCaptureKit(애플의 화면 캡처 프레임워크), FFmpeg(별도 프로그램으로 실행)
+윈도우 설치 파일에는 `brew install mingw-w64 nasm makensis`와 `rustup target add x86_64-pc-windows-gnu`가 더 필요합니다.
+
+기술 구성: Rust, Tauri 2, ScreenCaptureKit(애플의 화면 캡처 프레임워크), Windows Graphics Capture·WASAPI(윈도우의 화면·소리 API), FFmpeg(별도 프로그램으로 실행)
 
 ## 라이선스
 

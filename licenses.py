@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """앱에 들어가는 Rust 라이브러리의 이름, 버전, 라이선스 문구를 한 파일로 모은다.
 
-사용법: python3 licenses.py <결과 파일>
+사용법: python3 licenses.py <결과 파일> [대상]
+대상을 주지 않으면 macOS(애플 실리콘)의 라이브러리를 모은다.
 """
 import json
 import pathlib
 import subprocess
 import sys
 
-TARGET = "aarch64-apple-darwin"
+TARGET = sys.argv[2] if len(sys.argv) > 2 else "aarch64-apple-darwin"
 NAMES = ("license", "licence", "copying", "unlicense", "notice", "copyright")
 
 

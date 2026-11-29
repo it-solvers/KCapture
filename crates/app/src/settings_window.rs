@@ -240,11 +240,17 @@ pub fn settings_capture_key(app: AppHandle, active: bool) -> Result<SettingsView
 #[tauri::command(async)]
 pub fn settings_licenses() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // 맥은 앱 묶음의 Resources에, 윈도우는 설치 폴더에 있다.
+    let places = ["../Resources/licenses/NOTICE.txt", "licenses/NOTICE.txt"];
     let notice = exe
         .parent()
-        .map(|folder| folder.join("../Resources/licenses/NOTICE.txt"))
-        .filter(|path| path.is_file())
-        .ok_or("함께 넣은 파일이 없습니다. 앱 묶음(KCapture.app)으로 실행했는지 확인하세요")?;
+        .and_then(|folder| {
+            places
+                .map(|place| folder.join(place))
+                .into_iter()
+                .find(|p| p.is_file())
+        })
+        .ok_or("함께 넣은 파일이 없습니다. 설치한 K캡처로 실행했는지 확인하세요")?;
     kcapture_platform::reveal_file(&notice).map_err(|e| e.to_string())
 }
 

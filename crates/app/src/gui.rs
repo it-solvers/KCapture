@@ -96,6 +96,20 @@ fn keep_log() {
 /// 앱을 실행한다.
 pub fn run(mode: Mode) -> anyhow::Result<()> {
     let once = !matches!(mode, Mode::Tray);
+    // 상주 앱이 두 개면 아이콘이 겹치고 단축키가 등록되지 않는다.
+    let _instance = if once {
+        None
+    } else {
+        let Some(instance) = kcapture_platform::single_instance() else {
+            kcapture_platform::ask(
+                "K캡처가 이미 실행 중입니다",
+                "작업 표시줄 오른쪽의 K캡처 아이콘을 누르세요. 보이지 않으면 ^ 안에 있습니다.",
+                &["확인"],
+            );
+            return Ok(());
+        };
+        Some(instance)
+    };
     if !once {
         keep_log();
     }

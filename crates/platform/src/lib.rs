@@ -12,6 +12,7 @@ mod pointer;
 mod power;
 mod safety;
 mod shortcut;
+mod single;
 mod trash;
 #[cfg(windows)]
 mod win_monitors;
@@ -31,4 +32,5 @@ pub use safety::{
     screen_unavailable, set_sudden_termination,
 };
 pub use shortcut::{is_system_capture_shortcut, shortcut_label};
+pub use single::{Instance, single_instance};
 pub use trash::{TrashError, move_to_trash};
