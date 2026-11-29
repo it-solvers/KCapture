@@ -14,6 +14,6 @@ mod sound;
 pub use decor::{Pointer, PointerSource, RippleSize, Sprite};
 pub use engine::{Options, Outcome, Overlay, Recorder, Status};
 pub use error::RecordError;
-pub use ffmpeg::{crf, discard, find_ffmpeg, recover, temp_path};
+pub use ffmpeg::{crf, discard, find_ffmpeg, frame_rate, recover, temp_path};
 pub use shapes::shape_sprite;
 pub use sound::{Lost, SoundKind, SoundReport, Sounds};

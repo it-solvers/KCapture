@@ -13,7 +13,7 @@ use kcapture_core::Frame;
 
 use crate::RecordError;
 use crate::decor::{Decorator, PointerSource, RippleSize};
-use crate::ffmpeg::{Encoder, remux};
+use crate::ffmpeg::{Encoder, frame_rate, remux};
 use crate::pacer::Pacer;
 use crate::sound::{Lost, SoundReport, Sounds, Track, tracks};
 
@@ -137,6 +137,10 @@ impl Recorder {
                 fs::create_dir_all(folder)?;
             }
         }
+        let options = Options {
+            fps: frame_rate(size.0, size.1, options.fps),
+            ..options
+        };
         let mut tracks = tracks(sounds, &options.temp)?;
         let encoder = Encoder::start(
             &options.ffmpeg,

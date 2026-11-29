@@ -14,7 +14,7 @@ use kcapture_core::file_name::{CaptureKind, candidate_file_name, file_stem};
 use kcapture_core::settings::{Settings, default_config_path, default_save_dir};
 use kcapture_core::{CaptureTarget, MonitorInfo, Rect};
 use kcapture_record::{
-    Lost, Options, Outcome, Overlay, Recorder, SoundKind, crf, find_ffmpeg, temp_path,
+    Lost, Options, Outcome, Overlay, Recorder, SoundKind, crf, find_ffmpeg, frame_rate, temp_path,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -548,7 +548,9 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
             }
         }
     };
-    let options = options(&settings, ffmpeg)?;
+    let mut options = options(&settings, ffmpeg)?;
+    // 큰 영역은 프레임 속도를 낮춘다. 화면도 그 속도로만 받는다.
+    options.fps = frame_rate(rect.w, rect.h, options.fps);
     let target = CaptureTarget::Region {
         monitor: info.id,
         rect,

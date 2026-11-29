@@ -29,8 +29,25 @@ pub(crate) type Progress = Box<dyn FnMut(Duration) + Send>;
 /// 오류 안내에 남기는 마지막 줄 수.
 const KEPT_LINES: usize = 4;
 
-/// 이보다 큰 화면(4K)은 장면 한 장이 커서, 인코더가 쌓아 두는 장면 수를 줄인다.
+/// 이보다 큰 화면(4K)은 장면 한 장이 커서, 인코더가 쌓아 두는 장면 수와 프레임 속도를 줄인다.
 const LARGE_PIXELS: u64 = 3840 * 2160;
+
+/// 4K보다 큰 화면에서 쓰는 가장 높은 프레임 속도. 6016×3384의 60프레임은 인코더가 따라가지 못해
+/// 영상이 거의 멈춘다(2026-11-29 측정).
+const LARGE_FPS: u32 = 30;
+
+/// `width`×`height` 영상을 녹화할 때 실제로 쓰는 프레임 속도. 4K보다 크면 30을 넘지 않는다.
+pub fn frame_rate(width: u32, height: u32, fps: u32) -> u32 {
+    if is_large(width, height) {
+        fps.min(LARGE_FPS)
+    } else {
+        fps
+    }
+}
+
+fn is_large(width: u32, height: u32) -> bool {
+    u64::from(width) * u64::from(height) > LARGE_PIXELS
+}
 
 /// 화질 설정에 해당하는 H.264 화질 값(CRF). 작을수록 화질이 높고 파일이 크다.
 pub fn crf(quality: VideoQuality) -> u8 {
@@ -144,7 +161,7 @@ fn position(text: &str) -> Option<Duration> {
 
 /// 큰 화면에서 메모리를 아끼는 설정. 6016×3384에서 약 5GB가 2.2GB로 줄었다(파일은 조금 커진다).
 fn memory_args(width: u32, height: u32) -> &'static [&'static str] {
-    if u64::from(width) * u64::from(height) > LARGE_PIXELS {
+    if is_large(width, height) {
         &[
             "-threads:v",
             "8",
@@ -279,6 +296,15 @@ pub fn discard(temp: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_screens_record_at_thirty_frames_at_most() {
+        assert_eq!(frame_rate(6016, 3384, 60), 30);
+        assert_eq!(frame_rate(6016, 3384, 15), 15);
+        assert_eq!(frame_rate(3840, 2160, 60), 60);
+        assert_eq!(frame_rate(3842, 2160, 60), 30);
+        assert_eq!(frame_rate(1920, 1080, 60), 60);
+    }
 
     #[test]
     fn only_larger_than_4k_saves_memory() {

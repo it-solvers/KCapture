@@ -124,7 +124,7 @@ function keysTab() {
 
 function videoTab({ video }) {
   return [
-    row('프레임 속도', '초당 장면 수. 숫자가 클수록 부드럽지만 파일이 커집니다',
+    row('프레임 속도', '초당 장면 수. 숫자가 클수록 부드럽지만 파일이 커집니다. 4K보다 큰 영역은 최대 30으로 녹화합니다',
       segment(video.frame_rate, [[15, '15'], [30, '30'], [60, '60']], (v) => change('frame_rate', v))),
     row('화질', '강의 복습용은 보통을 권장합니다',
       segment(video.quality, [['low', '낮음'], ['medium', '보통'], ['high', '높음']], (v) => change('quality', v))),

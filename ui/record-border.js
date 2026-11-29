@@ -15,13 +15,16 @@ let panelOpen = false;
 const sizeLabel = document.getElementById('size-label');
 // 조작 버튼 창의 높이와 영역과의 사이(record_window.rs와 같은 값).
 const BAR_ROOM = 90;
+// 이보다 큰 영역은 30프레임까지만 녹화한다(ffmpeg.rs와 같은 값).
+const LARGE = 3840 * 2160;
 let scale = 1;
 
 function placeSize() {
   sizeLabel.hidden = !waiting || panelOpen;
   if (sizeLabel.hidden) return;
   const [x, y, w, h] = area;
-  sizeLabel.textContent = `${Math.round(w * scale)} × ${Math.round(h * scale)} 픽셀`;
+  const [wide, tall] = [Math.round(w * scale), Math.round(h * scale)];
+  sizeLabel.textContent = `${wide} × ${tall} 픽셀${wide * tall > LARGE ? ' · 최대 30프레임' : ''}`;
   const { offsetWidth: width, offsetHeight: height } = sizeLabel;
   const barAbove = y + h + BAR_ROOM > innerHeight && y >= BAR_ROOM;
   const above = y - height - 14;
