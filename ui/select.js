@@ -68,6 +68,7 @@ function render(view) {
   if (view.reduced) showMessage('모니터보다 커서 모니터 크기로 줄였습니다');
   if (!rect) {
     placeInfo(null);
+    placeNotice(null);
     placeDock(null);
     return;
   }
@@ -88,7 +89,19 @@ function render(view) {
 
   const box = $('rect').getBoundingClientRect();
   placeInfo(box);
+  placeNotice(box);
   placeDock(box);
+}
+
+// 보호 영상 안내를 영역 가운데에 둔다. 화면 밖으로는 나가지 않는다.
+function placeNotice(box) {
+  const notice = $('drm');
+  notice.hidden = !box;
+  if (!box) return;
+  const { offsetWidth: width, offsetHeight: height } = notice;
+  const inside = (at, length, screen) => Math.max(4, Math.min(at, screen - length - 4));
+  notice.style.left = `${inside(box.left + (box.width - width) / 2, width, window.innerWidth)}px`;
+  notice.style.top = `${inside(box.top + (box.height - height) / 2, height, window.innerHeight)}px`;
 }
 
 // 캡처 단추와 크기 선택은 화면 아래에 두지 않고, 녹화 준비 화면처럼 고른 영역의 오른쪽 아래
@@ -353,7 +366,8 @@ async function start() {
     $('save-hint').textContent = 'Space 또는 Enter 시작';
   }
   if (info.purpose === 'record') {
-    $('hint').replaceChildren(Object.assign(document.createElement('b'), { textContent: '끌어서 녹화할 영역을 고르세요' }), ' · 놓으면 녹화 준비 · Esc 취소 · 넷플릭스 등 저작권 보호 영상은 검게 나옵니다');
+    $('hint').replaceChildren(Object.assign(document.createElement('b'), { textContent: '끌어서 녹화할 영역을 고르세요' }), ' · 놓으면 녹화 준비 · Esc 취소');
+    $('drm-text').textContent = '저작권 보호(DRM) 영상(넷플릭스 등)은 검게 녹화됩니다';
   }
   placeInfo(null);
   $('cards').replaceChildren(...info.monitors.map((m) => {

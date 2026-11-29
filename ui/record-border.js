@@ -6,12 +6,9 @@ const { invoke } = window.__TAURI__.core;
 const appWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
 const region = document.getElementById('region');
 
-// 저작권 보호 영상 안내는 시작 전에만 영역 위에 둔다. 자리가 없거나 조작 단추가 영역 위에
-// 있으면 안쪽 위에 둔다. 크기·커서 창이 열려 있으면 그 창을 가리지 않게 감춘다.
+// 저작권 보호 영상 안내는 시작 전에만 영역 가운데에 둔다. 영역이 작으면 밖으로 넘친다. 크기·커서
+// 창이 열려 있으면 그 창을 가리지 않게 감춘다.
 const drm = document.getElementById('drm');
-// 조작 단추 창의 높이와 영역과의 사이(record_window.rs와 같은 값).
-const BAR_ROOM = 90;
-const NOTICE_GAP = 14;
 let waiting = false;
 let panelOpen = false;
 
@@ -49,10 +46,9 @@ function placeNotice() {
   if (drm.hidden) return;
   const [x, y, w, h] = area;
   const { offsetWidth: width, offsetHeight: height } = drm;
-  const barAbove = y + h + BAR_ROOM > innerHeight && y >= BAR_ROOM;
-  const above = y - NOTICE_GAP - height;
-  drm.style.left = `${Math.max(4, Math.min(x + (w - width) / 2, innerWidth - width - 4))}px`;
-  drm.style.top = `${above >= 4 && !barAbove ? above : y + NOTICE_GAP}px`;
+  const inside = (at, length, screen) => Math.max(4, Math.min(at, screen - length - 4));
+  drm.style.left = `${inside(x + (w - width) / 2, width, innerWidth)}px`;
+  drm.style.top = `${inside(y + (h - height) / 2, height, innerHeight)}px`;
 }
 
 const MIN_SIDE = 40;
