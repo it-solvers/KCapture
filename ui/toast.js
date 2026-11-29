@@ -12,23 +12,18 @@ function lengthText(seconds) {
   return hours ? `${hours}:${two(minutes)}:${two(seconds % 60)}` : `${minutes}:${two(seconds % 60)}`;
 }
 
-$('open').addEventListener('click', () => invoke('toast_open'));
-$('reveal').addEventListener('click', () => invoke('toast_reveal'));
-$('close').addEventListener('click', () => invoke('close_window'));
-
 invoke('toast_info').then((info) => {
   const seconds = info.video_seconds;
   const video = seconds !== null;
-  const detail = video
-    ? lengthText(seconds)
-    : `${info.width}×${info.height}`;
+  const detail = video ? lengthText(seconds) : `${info.width}×${info.height}`;
   $('file').textContent = `${info.file_name} · ${detail}`;
   $('copied').hidden = !info.copied;
-  if (info.scroll) document.querySelector('.text b').textContent = '스크롤 캡처를 저장했습니다';
+  if (info.scroll) $('title').textContent = '스크롤 캡처를 저장했습니다';
   if (video) {
-    document.querySelector('.text b').textContent = '영상을 저장했습니다';
-    $('thumb').hidden = true;
-  } else {
-    $('thumb').src = convertFileSrc(label, 'frame');
+    $('title').textContent = '영상을 저장했습니다';
+    return;
   }
+  // 작은 그림이 없는 아주 긴 이미지는 자리를 비운다.
+  $('thumb').onload = () => { $('thumb').hidden = false; };
+  $('thumb').src = convertFileSrc(label, 'frame');
 });

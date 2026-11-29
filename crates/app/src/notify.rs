@@ -10,7 +10,7 @@ use std::time::Duration;
 use kcapture_capture::{thumbnail, to_bmp};
 use kcapture_core::file_name::candidate_file_name;
 use kcapture_core::settings::Settings;
-use kcapture_core::{Frame, MonitorInfo, Rect};
+use kcapture_core::{Frame, MonitorInfo};
 use kcapture_record::{find_ffmpeg, recover};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -18,87 +18,11 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::cli::ShotOptions;
 use crate::gui::{Running, quit_if_once};
-use crate::overlay_window::region_in_view;
 use crate::shot::{Stored, store};
 
-/// 저장 완료 알림이 떠 있는 시간.
-const TOAST_TIME: Duration = Duration::from_secs(5);
-const TOAST_SIZE: (f64, f64) = (380.0, 172.0);
-/// 복사 알림 창의 이름 앞부분, 크기, 떠 있는 시간(copied.css의 움직임과 맞춘다).
-const COPIED: &str = "copied-";
-const COPIED_SIZE: (f64, f64) = (340.0, 90.0);
-const COPIED_TIME: Duration = Duration::from_millis(1900);
-
-/// 캡처한 곳. 화면 좌표의 가운데 점과, 그 점이 있는 모니터의 영역이다.
-#[derive(Debug, Clone, Copy)]
-pub struct Spot {
-    center: (f64, f64),
-    screen: (f64, f64, f64, f64),
-}
-
-impl Spot {
-    /// `info` 모니터에서 캡처한 `rect`(물리 픽셀). `None`이면 모니터 전체다.
-    pub fn of(info: &MonitorInfo, rect: Option<Rect>) -> Self {
-        let (width, height) = info.logical_size();
-        let (x, y) = info.origin;
-        let center = rect.map_or((width / 2.0, height / 2.0), |rect| {
-            let region = region_in_view(info, rect);
-            (region.0 + region.2 / 2.0, region.1 + region.3 / 2.0)
-        });
-        Self {
-            center: (x + center.0, y + center.1),
-            screen: (x, y, width, height),
-        }
-    }
-
-    /// `size` 창을 가운데에 놓을 왼쪽 위. 모니터 밖으로는 나가지 않는다.
-    fn place(&self, size: (f64, f64)) -> (f64, f64) {
-        let (x, y, w, h) = self.screen;
-        let inside = |center: f64, length: f64, from: f64, screen: f64| {
-            (center - length / 2.0)
-                .min(from + screen - length)
-                .max(from)
-        };
-        (
-            inside(self.center.0, size.0, x, w),
-            inside(self.center.1, size.1, y, h),
-        )
-    }
-}
-
-/// 캡처한 곳 가운데에 "클립보드에 복사했습니다"를 잠깐 보여 준다. 클릭은 아래로 넘어간다.
-pub fn show_copied(app: &AppHandle, spot: Spot) {
-    let label = format!("{COPIED}{}", next_label(&app.state::<Notices>(), "n"));
-    let (x, y) = spot.place(COPIED_SIZE);
-    let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("copied.html".into()))
-        .title("K캡처 복사 알림")
-        .position(x, y)
-        .inner_size(COPIED_SIZE.0, COPIED_SIZE.1)
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .resizable(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .focused(false)
-        .build();
-    let window = match built {
-        Ok(window) => window,
-        Err(e) => {
-            eprintln!("복사 알림을 띄우지 못했습니다: {e}");
-            return;
-        }
-    };
-    if let Err(e) = window.set_ignore_cursor_events(true) {
-        eprintln!("복사 알림이 클릭을 넘기지 못합니다: {e}");
-    }
-    let app = app.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(COPIED_TIME);
-        destroy(&app, &label);
-    });
-}
-
+/// 저장 완료 알림이 떠 있는 시간(notify.css의 움직임과 맞춘다)과 창의 크기.
+const TOAST_TIME: Duration = Duration::from_millis(2600);
+const TOAST_SIZE: (f64, f64) = (460.0, 200.0);
 /// 저장 완료 알림 하나.
 struct Toast {
     stored: Stored,
@@ -151,6 +75,15 @@ pub struct Notices {
     count: AtomicU32,
 }
 
+/// `screen`(왼쪽, 위, 너비, 높이) 가운데에 `size` 창을 놓을 왼쪽 위.
+fn centered(screen: (f64, f64, f64, f64), size: (f64, f64)) -> (f64, f64) {
+    let (x, y, w, h) = screen;
+    (
+        x + ((w - size.0) / 2.0).max(0.0),
+        y + ((h - size.1) / 2.0).max(0.0),
+    )
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -159,14 +92,14 @@ fn next_label(notices: &Notices, kind: &str) -> String {
     format!("{kind}-{}", notices.count.fetch_add(1, Ordering::Relaxed))
 }
 
-/// 이미지를 저장하고 결과를 알린다. 클립보드에 복사했으면 캡처한 곳(`spot`)에도 알린다.
-/// 저장에 실패하면 저장 실패 안내를 띄운다.
+/// 이미지를 저장하고 결과를 `monitor`(없으면 주 모니터) 가운데에 알린다. 저장에 실패하면 저장
+/// 실패 안내를 띄운다.
 pub fn deliver(
     app: &AppHandle,
     frame: Frame,
     settings: Settings,
     options: ShotOptions,
-    spot: Option<Spot>,
+    monitor: Option<MonitorInfo>,
 ) {
     let once = app.try_state::<Running>().is_some_and(|r| r.once);
     match store(&frame, &settings, &options) {
@@ -176,10 +109,7 @@ pub fn deliver(
             if let Some(warning) = &stored.warning {
                 show_message(app, "클립보드에 복사하지 못했습니다", warning);
             } else if settings.save.notify_after_save {
-                if let Some(spot) = spot.filter(|_| stored.copied) {
-                    show_copied(app, spot);
-                }
-                show_toast(app, stored, &frame);
+                show_toast(app, stored, &frame, monitor);
             }
         }
         Err(e) => show_save_failure(
@@ -194,15 +124,22 @@ pub fn deliver(
     }
 }
 
-fn show_toast(app: &AppHandle, stored: Stored, frame: &Frame) {
+fn show_toast(app: &AppHandle, stored: Stored, frame: &Frame, monitor: Option<MonitorInfo>) {
     let size = (frame.width(), frame.height());
-    announce(app, stored, size, thumbnail(frame, (144, 96)).ok());
+    announce(app, stored, size, thumbnail(frame, (144, 96)).ok(), monitor);
 }
 
 /// 저장 완료 알림을 띄운다. 큰 이미지는 작은 그림 없이 띄울 수 있다.
-pub fn announce(app: &AppHandle, stored: Stored, size: (u32, u32), picture: Option<Frame>) {
+pub fn announce(
+    app: &AppHandle,
+    stored: Stored,
+    size: (u32, u32),
+    picture: Option<Frame>,
+    monitor: Option<MonitorInfo>,
+) {
     open_toast(
         app,
+        monitor,
         Toast {
             stored,
             size,
@@ -214,9 +151,16 @@ pub fn announce(app: &AppHandle, stored: Stored, size: (u32, u32), picture: Opti
 }
 
 /// 스크롤 캡처 저장 완료 알림을 띄운다.
-pub fn announce_scroll(app: &AppHandle, stored: Stored, size: (u32, u32), picture: Option<Frame>) {
+pub fn announce_scroll(
+    app: &AppHandle,
+    stored: Stored,
+    size: (u32, u32),
+    picture: Option<Frame>,
+    monitor: Option<MonitorInfo>,
+) {
     open_toast(
         app,
+        monitor,
         Toast {
             stored,
             size,
@@ -228,9 +172,15 @@ pub fn announce_scroll(app: &AppHandle, stored: Stored, size: (u32, u32), pictur
 }
 
 /// 영상 저장 완료 알림을 띄운다.
-pub fn announce_video(app: &AppHandle, stored: Stored, duration: Duration) {
+pub fn announce_video(
+    app: &AppHandle,
+    stored: Stored,
+    duration: Duration,
+    monitor: Option<MonitorInfo>,
+) {
     open_toast(
         app,
+        monitor,
         Toast {
             stored,
             size: (0, 0),
@@ -241,31 +191,52 @@ pub fn announce_video(app: &AppHandle, stored: Stored, duration: Duration) {
     );
 }
 
-fn open_toast(app: &AppHandle, toast: Toast) {
+/// `monitor` 가운데에 알림을 잠깐 보여 준다. 보던 프로그램을 방해하지 않도록 포커스를 받지 않고
+/// 클릭은 아래로 넘긴다.
+fn open_toast(app: &AppHandle, monitor: Option<MonitorInfo>, toast: Toast) {
     close_toasts(app);
     let notices = app.state::<Notices>();
     let label = next_label(&notices, "toast");
     lock(&notices.toasts).insert(label.clone(), toast);
-    // 주 모니터의 오른쪽 위에 띄운다.
-    let x = app.primary_monitor().ok().flatten().map_or(0.0, |m| {
-        let width = f64::from(m.size().width) / m.scale_factor();
-        width - TOAST_SIZE.0 - 12.0
-    });
+    // 어느 화면인지 모르면(되살린 녹화 등) 주 모니터에 띄운다.
+    let screen = monitor.map_or_else(
+        || {
+            app.primary_monitor()
+                .ok()
+                .flatten()
+                .map_or((0.0, 0.0, 1280.0, 800.0), |m| {
+                    let size = m.size().to_logical::<f64>(m.scale_factor());
+                    (0.0, 0.0, size.width, size.height)
+                })
+        },
+        |info| {
+            let (width, height) = info.logical_size();
+            (info.origin.0, info.origin.1, width, height)
+        },
+    );
+    let (x, y) = centered(screen, TOAST_SIZE);
     let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("toast.html".into()))
         .title("K캡처 알림")
-        .position(x.max(0.0), 40.0)
+        .position(x, y)
         .inner_size(TOAST_SIZE.0, TOAST_SIZE.1)
         .decorations(false)
+        .transparent(true)
+        .shadow(false)
         .resizable(false)
         .always_on_top(true)
         .skip_taskbar(true)
-        .accept_first_mouse(true)
         .focused(false)
         .build();
-    if let Err(e) = built {
-        eprintln!("저장 알림을 띄우지 못했습니다: {e}");
-        lock(&notices.toasts).remove(&label);
-        return;
+    let window = match built {
+        Ok(window) => window,
+        Err(e) => {
+            eprintln!("저장 알림을 띄우지 못했습니다: {e}");
+            lock(&notices.toasts).remove(&label);
+            return;
+        }
+    };
+    if let Err(e) = window.set_ignore_cursor_events(true) {
+        eprintln!("저장 알림이 클릭을 넘기지 못합니다: {e}");
     }
     let app = app.clone();
     std::thread::spawn(move || {
@@ -285,13 +256,8 @@ fn destroy(app: &AppHandle, label: &str) {
     }
 }
 
-/// 저장 완료 알림과 복사 알림을 모두 닫는다. 다음 캡처에 알림이 찍히지 않게 한다.
+/// 저장 완료 알림을 모두 닫는다. 다음 캡처에 알림이 찍히지 않게 한다.
 pub fn close_toasts(app: &AppHandle) {
-    for label in app.webview_windows().into_keys() {
-        if label.starts_with(COPIED) {
-            destroy(app, &label);
-        }
-    }
     let labels: Vec<String> = lock(&app.state::<Notices>().toasts)
         .keys()
         .cloned()
@@ -428,33 +394,6 @@ pub fn toast_info(window: WebviewWindow, notices: State<'_, Notices>) -> Result<
         .ok_or_else(|| "알림 정보가 없습니다".to_owned())
 }
 
-/// 알림의 파일에 `action`을 하고 알림을 닫는다. 경로는 화면에서 받지 않고 보관한 값을 쓴다.
-fn use_toast_file(
-    window: &WebviewWindow,
-    action: fn(&std::path::Path) -> Result<(), kcapture_platform::OpenError>,
-) {
-    let app = window.app_handle();
-    let path = lock(&app.state::<Notices>().toasts)
-        .get(window.label())
-        .map(|t| t.stored.path.clone());
-    if let Some(path) = path
-        && let Err(e) = action(&path)
-    {
-        show_message(app, "파일을 열지 못했습니다", &e.to_string());
-    }
-    destroy(app, window.label());
-}
-
-#[tauri::command(async)]
-pub fn toast_open(window: WebviewWindow) {
-    use_toast_file(&window, kcapture_platform::open_file);
-}
-
-#[tauri::command(async)]
-pub fn toast_reveal(window: WebviewWindow) {
-    use_toast_file(&window, kcapture_platform::reveal_file);
-}
-
 #[derive(Serialize)]
 pub struct NoticeInfo {
     title: String,
@@ -524,7 +463,7 @@ fn save_video(app: &AppHandle, label: &str, video: &UnsavedVideo) -> Result<(), 
             copied: false,
             warning: None,
         };
-        announce_video(app, stored, duration);
+        announce_video(app, stored, duration, None);
     }
     Ok(())
 }
@@ -538,7 +477,7 @@ fn save_again(app: &AppHandle, label: &str, unsaved: Unsaved) -> Result<(), Stri
     if let Some(warning) = &stored.warning {
         show_message(app, "클립보드에 복사하지 못했습니다", warning);
     } else if unsaved.settings.save.notify_after_save {
-        show_toast(app, stored, &unsaved.frame);
+        show_toast(app, stored, &unsaved.frame, None);
     }
     Ok(())
 }
@@ -612,31 +551,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn copy_notice_sits_at_the_center_of_the_capture_and_stays_on_screen() {
-        let info = MonitorInfo {
-            id: kcapture_core::MonitorId(1),
-            width: 3000,
-            height: 2000,
-            scale: 2.0,
-            is_primary: true,
-            is_builtin: true,
-            origin: (100.0, 0.0),
-        };
-        let at = |rect| Spot::of(&info, rect).place((340.0, 90.0));
-        // 전체 화면은 모니터 가운데, 영역은 영역 가운데다.
-        assert_eq!(at(None), (680.0, 455.0));
-        let rect = |x, y| {
-            Some(Rect {
-                x,
-                y,
-                w: 200,
-                h: 100,
-            })
-        };
-        assert_eq!(at(rect(1000, 600)), (480.0, 280.0));
-        // 작은 영역이 모서리에 있어도 모니터 밖으로 나가지 않는다.
-        assert_eq!(at(rect(0, 0)), (100.0, 0.0));
-        assert_eq!(at(rect(2800, 1900)), (1260.0, 910.0));
+    fn save_notice_sits_at_the_center_of_its_screen() {
+        assert_eq!(
+            centered((100.0, 0.0, 1500.0, 1000.0), (460.0, 200.0)),
+            (620.0, 400.0)
+        );
+        // 화면보다 크면 왼쪽 위에 맞춘다.
+        assert_eq!(
+            centered((0.0, 0.0, 400.0, 100.0), (460.0, 200.0)),
+            (0.0, 0.0)
+        );
     }
 
     #[test]

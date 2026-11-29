@@ -144,8 +144,6 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
             select::capture_monitor,
             select::cancel,
             notify::toast_info,
-            notify::toast_open,
-            notify::toast_reveal,
             notify::notice_info,
             notify::retry_save,
             notify::save_elsewhere,

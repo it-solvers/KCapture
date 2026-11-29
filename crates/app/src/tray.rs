@@ -193,8 +193,7 @@ fn capture(app: &AppHandle, action: Action) -> anyhow::Result<()> {
                 [only] => {
                     let settings = Settings::load(&default_config_path()?)?;
                     let frame = capturer.grab(&CaptureTarget::Monitor { id: only.id })?;
-                    let spot = notify::Spot::of(only, None);
-                    notify::deliver(app, frame, settings, options, Some(spot));
+                    notify::deliver(app, frame, settings, options, Some(*only));
                     Ok(())
                 }
                 _ => select::open(app, options, StartMode::Full, Purpose::Shot),

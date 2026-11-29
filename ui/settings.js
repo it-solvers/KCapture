@@ -104,7 +104,7 @@ function saveTab({ save }) {
     row('JPEG 화질', 'JPEG를 고른 경우에만 적용됩니다',
       number('JPEG 화질', save.jpeg_quality, 100, 'jpeg_quality', save.image_format !== 'jpeg'), unit('%')),
     toggleRow('캡처 후 클립보드에 복사', '', save.copy_to_clipboard, 'copy_to_clipboard'),
-    toggleRow('저장 후 알림 표시', '화면 구석에 몇 초간 표시됩니다', save.notify_after_save, 'notify_after_save'),
+    toggleRow('저장 후 알림 표시', '저장하면 화면 가운데에 잠깐 표시됩니다', save.notify_after_save, 'notify_after_save'),
   ];
 }
 

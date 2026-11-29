@@ -52,7 +52,7 @@ fn restore(app: &AppHandle, folder: &Path, temp: &Path) -> Result<(), String> {
         copied: false,
         warning: None,
     };
-    notify::announce_video(app, stored, duration);
+    notify::announce_video(app, stored, duration, None);
     Ok(())
 }
 

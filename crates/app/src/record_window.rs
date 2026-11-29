@@ -697,7 +697,7 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
         return Ok(());
     }
     record_sound::report(app, &outcome, told != Lost::default());
-    report(app, &settings, &outcome);
+    report(app, &settings, &outcome, *info);
     Ok(())
 }
 
@@ -749,7 +749,7 @@ fn keep_running(app: &AppHandle) {
 }
 
 /// 저장 결과를 알린다.
-fn report(app: &AppHandle, settings: &Settings, outcome: &Outcome) {
+fn report(app: &AppHandle, settings: &Settings, outcome: &Outcome, monitor: MonitorInfo) {
     println!(
         "저장했습니다: {} (길이 {}초)",
         outcome.path.display(),
@@ -768,7 +768,7 @@ fn report(app: &AppHandle, settings: &Settings, outcome: &Outcome) {
             copied: false,
             warning: None,
         };
-        notify::announce_video(app, stored, outcome.duration);
+        notify::announce_video(app, stored, outcome.duration, Some(monitor));
     }
 }
 
