@@ -42,6 +42,9 @@ button:disabled { cursor: default; opacity: .4; }
 #size-panel input { user-select: text; -webkit-user-select: text; cursor: text; width: 64px; height: 30px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(0, 0, 0, .3); color: #fff; border-radius: 6px; font: inherit; font-size: 14px; text-align: center; }
 #size-panel button { height: 26px; padding: 0 10px; border: 0; background: rgba(255, 255, 255, .1); color: #fff; border-radius: 7px; font-size: 12px; }
 #size-panel button:hover { background: rgba(255, 255, 255, .18); }
+#size-panel header .x { width: 26px; display: flex; align-items: center; justify-content: center; padding: 0; border-radius: 13px; background: transparent; color: #d4d4d8; }
+#size-panel header .x:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+#size-panel header .x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #size-panel #presets button.on { background: #5e5ce6; }
 #size-panel button.dashed { background: transparent; border: 1px dashed rgba(255, 255, 255, .3); color: #d4d4d8; }
 

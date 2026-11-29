@@ -136,6 +136,7 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
             record_window::record_size_view,
             record_window::record_set_size,
             record_window::record_save_preset,
+            record_window::record_panel_fit,
             library_window::library_record,
             scroll_window::scroll_view,
             scroll_window::scroll_drawn,

@@ -18,7 +18,7 @@ use kcapture_record::{
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Emitter, LogicalPosition, Manager, State, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
 
@@ -841,6 +841,40 @@ fn toggle_panel(
     Ok(())
 }
 
+/// 열린 창을 `region` 곁의 단추를 기준으로 놓는다.
+fn place_panel(
+    panel: &WebviewWindow,
+    info: &MonitorInfo,
+    region: Region,
+    size: (f64, f64),
+) -> Result<(), String> {
+    let screen = info.logical_size();
+    let (left, top) = panel_position(bar_position(region, screen), screen, size);
+    let at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
+    panel.set_position(at).map_err(|e| e.to_string())
+}
+
+/// 단추 곁에 연 창의 높이를 내용에 맞추고 다시 놓는다. 화면보다 높게는 하지 않는다.
+#[tauri::command]
+pub fn record_panel_fit(window: WebviewWindow, height: f64) -> Result<(), String> {
+    let app = window.app_handle();
+    let (_, view) = selected(app).map_err(|e| e.to_string())?;
+    let info = lock(&app.state::<Recording>().0)
+        .as_ref()
+        .map(|a| a.monitor)
+        .ok_or("녹화 중이 아닙니다")?;
+    let width = if window.label() == CURSOR {
+        CURSOR_SIZE.0
+    } else {
+        SIZE_SIZE.0
+    };
+    let height = height.ceil().clamp(1.0, info.logical_size().1);
+    window
+        .set_size(LogicalSize::new(width, height))
+        .map_err(|e| e.to_string())?;
+    place_panel(&window, &info, view.region, (width, height))
+}
+
 /// 크기 창에 그릴 값.
 #[derive(Debug, Serialize)]
 pub struct SizeView {
@@ -933,13 +967,13 @@ fn apply_rect(app: &AppHandle, rect: Rect, done: bool) -> Result<Region, String>
         bar.set_position(at).map_err(|e| e.to_string())?;
     }
     // 열려 있는 창은 옮겨 간 단추를 따라간다.
-    for (label, size) in [(CURSOR, CURSOR_SIZE), (SIZE, SIZE_SIZE)] {
-        if let Some(panel) = app.get_webview_window(label) {
-            let screen = info.logical_size();
-            let (left, top) = panel_position(bar_position(fitted, screen), screen, size);
-            let at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
-            panel.set_position(at).map_err(|e| e.to_string())?;
-        }
+    for panel in PANELS.iter().filter_map(|l| app.get_webview_window(l)) {
+        let scale = panel.scale_factor().map_err(|e| e.to_string())?;
+        let size = panel
+            .inner_size()
+            .map_err(|e| e.to_string())?
+            .to_logical::<f64>(scale);
+        place_panel(&panel, &info, fitted, (size.width, size.height))?;
     }
     // 손잡이로 바꾼 크기를 크기 창에도 보여 준다.
     app.emit_to(SIZE, "record-size-changed", (rect.w, rect.h))

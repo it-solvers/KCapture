@@ -7,7 +7,7 @@
 </head>
 <body class="panel">
   <main>
-    <header>녹화할 크기<button id="close" type="button">닫기</button></header>
+    <header>녹화할 크기<button id="close" class="x" type="button" title="닫기" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></header>
     <div class="line">
       <label>가로<input id="width" inputmode="numeric"></label>
       <span>×</span>
@@ -19,6 +19,7 @@
     <div class="line"><button id="save" class="dashed" type="button">+ 현재 크기 저장</button></div>
     <small id="message" role="alert" hidden></small>
   </main>
+  <script src="panel-fit.js"></script>
   <script src="record-size.js"></script>
 </body>
 </html>
