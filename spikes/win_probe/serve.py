@@ -8,6 +8,7 @@ import http.server
 import pathlib
 import re
 import sys
+import urllib.parse
 
 LIMIT = 100 * 1024 * 1024
 address, program, results = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
@@ -15,6 +16,13 @@ network = address.rsplit(".", 1)[0] + "."
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    def parse_request(self):
+        # 윈도우 쪽은 한글 이름을 UTF-8 그대로 보낸다. 표준 서버는 그 바이트 일부를 띄어쓰기로
+        # 보고 요청 줄을 쪼개므로, 먼저 ASCII가 아닌 바이트를 %XX로 바꾼다.
+        printable = bytes(range(32, 127)) + b"\r\n"
+        self.raw_requestline = urllib.parse.quote_from_bytes(self.raw_requestline, safe=printable).encode()
+        return super().parse_request()
+
     def allowed(self):
         if self.client_address[0].startswith(network):
             return True
@@ -41,8 +49,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send_error(413)
         # 거절하더라도 내용을 먼저 받아야 윈도우 쪽에서 연결 끊김 대신 이유를 본다.
         data = self.rfile.read(length)
-        # 요청 줄은 latin-1로 읽히므로 한글 파일 이름을 UTF-8로 되돌린다.
-        path = self.path.encode("latin-1").decode("utf-8", "replace")
+        path = urllib.parse.unquote(self.path)
         match = re.fullmatch(r"/result/([\w.-]{1,80})", path)
         if not match or match.group(1).startswith("."):
             return self.send_error(400)
