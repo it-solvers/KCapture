@@ -2,7 +2,7 @@
 
 이 파일은 작업 방식만 안내한다. 기능, 화면, 기술 선택 같은 상세 사양은 아래 기획서가 기준이며, 이 파일에 옮겨 적지 않는다.
 
-## 기준 자료 (아티펙트 링크 3개가 유일한 기준이다)
+## 기준 자료 (아티팩트 링크 3개가 유일한 기준이다)
 - 기획서: https://claude.ai/artifact/7WdkaRQSHFKmFEtE8ReHv6
 - 화면 설계서(화면 보드 모음): https://claude.ai/artifact/CtNG1PxgZCYHRp9yaNCCEW
 - 시연 목업(직접 눌러 보고 자동 재생으로 흐름 확인): https://claude.ai/artifact/47LJb9UhFPfnvE4Ko3a52D

@@ -819,7 +819,7 @@ fn toggle_panel(
     }
     let bar = app
         .get_webview_window(BAR)
-        .ok_or("녹화 조작 단추가 없습니다")?;
+        .ok_or("녹화 조작 버튼이 없습니다")?;
     let monitor = bar
         .current_monitor()
         .map_err(|e| e.to_string())?
