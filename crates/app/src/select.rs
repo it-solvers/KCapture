@@ -14,6 +14,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::cli::ShotOptions;
+use crate::notify::Spot;
 use crate::{record_window, scroll_window};
 
 /// 화면이 이 시간 안에 준비되지 않으면 실패로 알리고 끝낸다.
@@ -431,9 +432,9 @@ fn save_fixed_size(size: SizePreset) -> Result<(), SettingsError> {
 }
 
 /// 고른 이미지를 저장하고 선택을 끝낸다. 저장에 실패하면 저장 실패 안내를 띄운다.
-fn finish(app: &AppHandle, frame: Frame) -> Result<(), String> {
+fn finish(app: &AppHandle, frame: Frame, spot: Spot) -> Result<(), String> {
     let session = end(app).ok_or("영역 선택이 이미 끝났습니다")?;
-    crate::notify::deliver(app, frame, session.settings, session.options);
+    crate::notify::deliver(app, frame, session.settings, session.options, Some(spot));
     Ok(())
 }
 
@@ -448,9 +449,10 @@ pub fn confirm(
         Purpose::Scroll => return confirm_scroll(app, window, selecting),
         Purpose::Record => return confirm_record(app, window, selecting),
     }
-    let frame =
-        with_screen(&window, &selecting, |s| s.selected())?.map_err(|e| format!("{e:#}"))?;
-    finish(&app, frame)
+    let (frame, spot) = with_screen(&window, &selecting, |s| {
+        (s.selected(), Spot::of(&s.info, s.selector.rect()))
+    })?;
+    finish(&app, frame.map_err(|e| format!("{e:#}"))?, spot)
 }
 
 /// 고른 영역으로 스크롤 캡처를 시작한다.
@@ -517,15 +519,15 @@ pub fn capture_monitor(
     selecting: State<'_, Selecting>,
     number: usize,
 ) -> Result<(), String> {
-    let frame = with_session(&selecting, |session| {
+    let (frame, spot) = with_session(&selecting, |session| {
         session
             .screens
             .iter()
             .find(|(name, _)| number_of(name) == Some(number))
-            .map(|(_, s)| s.frame.clone())
+            .map(|(_, s)| (s.frame.clone(), Spot::of(&s.info, None)))
     })?
     .ok_or("없는 모니터 번호입니다")?;
-    finish(&app, frame)
+    finish(&app, frame, spot)
 }
 
 #[tauri::command]

@@ -24,6 +24,7 @@ use tauri::{
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::cli::ShotOptions;
+use crate::notify::Spot;
 use crate::overlay_window::{self, raise, region_in_view};
 use crate::scroll_session::{SavedImage, TempRows, save_stitched};
 use crate::shot::Stored;
@@ -508,12 +509,12 @@ fn record(
     };
     let saved = save_stitched(stitched, &settings, options, split)?;
     drop(temp);
-    report(app, &settings, &saved);
+    report(app, &settings, &saved, Spot::of(info, Some(rect)));
     Ok(())
 }
 
 /// 저장 결과를 알리고, 설정에 따라 클립보드에 복사한다.
-fn report(app: &AppHandle, settings: &Settings, saved: &[SavedImage]) {
+fn report(app: &AppHandle, settings: &Settings, saved: &[SavedImage], spot: Spot) {
     for image in saved {
         println!(
             "저장했습니다: {} ({}×{} 픽셀)",
@@ -557,6 +558,9 @@ fn report(app: &AppHandle, settings: &Settings, saved: &[SavedImage]) {
     if let Some(warning) = &stored.warning {
         notify::show_message(app, "클립보드에 복사하지 못했습니다", warning);
     } else if settings.save.notify_after_save {
+        if stored.copied {
+            notify::show_copied(app, spot);
+        }
         let small = picture.and_then(|f| thumbnail(&f, (144, 96)).ok());
         notify::announce_scroll(app, stored, (first.width, first.height), small);
     }
