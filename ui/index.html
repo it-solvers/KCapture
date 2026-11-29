@@ -17,7 +17,30 @@
 
   <div id="info" class="pill">
     <span id="label" hidden><b id="label-size"></b></span>
-    <span id="hint"><span id="guide" hidden><b id="guide-text"></b> · Esc 취소</span><span id="keys"><b id="save-hint">Space·Enter 저장</b> · Esc 취소 · 방향키 1픽셀 이동 · Shift + 방향키 10픽셀 이동</span></span>
+    <span id="hint"><span id="guide" hidden><b>놓으면 녹화 준비</b> · Esc 취소</span><span id="keys"><b id="save-hint">Space·Enter 저장</b> · Esc 취소 · 방향키 1픽셀 이동 · Shift + 방향키 10픽셀 이동</span></span>
+  </div>
+
+  <!-- 영역을 고르기 전의 안내. 마우스를 누르면 사라진다. -->
+  <div id="guide-card" role="note" hidden>
+    <span id="card-title"></span>
+    <div class="scene" aria-hidden="true">
+      <svg class="mouse" viewBox="0 0 90 120">
+        <path class="tail" d="M45 18C45 8 58 12 60 2"/>
+        <g class="body">
+          <path class="shell" d="M45 18C68 18 78 34 78 58V76C78 100 64 114 45 114S12 100 12 76V58C12 34 22 18 45 18Z"/>
+          <path class="press" d="M45 19.5C24 19.5 13.5 35 13.5 58V61H45Z"/>
+          <path class="seam" d="M12 62H78M45 18V62"/>
+          <rect class="wheel" x="40" y="29" width="10" height="21" rx="5"/>
+        </g>
+      </svg>
+      <div class="screen">
+        <div class="box"><i class="down">⌄<br>⌄</i><i class="rec"></i></div>
+        <i class="spark s1">✦</i><i class="spark s2">✦</i><i class="spark s3">✦</i>
+        <svg class="cur" viewBox="0 0 24 24"><path d="M5 3.5c-.8-.6-2-.1-1.9.9l1.3 14.4c.1 1.1 1.5 1.5 2.1.6l3-4.2 5.3-.6c1.1-.1 1.5-1.5.6-2.1z"/></svg>
+      </div>
+    </div>
+    <b id="card-text"></b>
+    <span class="cancel">Esc 취소</span>
   </div>
 
   <div id="drm" role="note" hidden><b aria-hidden="true">!</b><span id="drm-text">저작권 보호(DRM) 영상(넷플릭스 등)은 검게 캡처됩니다</span></div>

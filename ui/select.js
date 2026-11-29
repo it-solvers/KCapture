@@ -9,6 +9,8 @@ let info = null;
 let image = { w: 1, h: 1 };
 let state = { rect: null, fixed: false };
 let dragging = false;
+// 마우스를 누르고 있는 동안에는 움직이는 안내를 감춘다.
+let pressing = false;
 let busy = false;
 let chosen = 1;
 
@@ -88,16 +90,24 @@ function render(view) {
   placeDock(box);
 }
 
-// 영역을 고르기 전에는 할 일만 알리고, 고른 뒤에 쓸 수 있는 키를 보여 준다.
+// 영역을 고르기 전에는 움직이는 안내를, 고른 뒤에는 크기와 쓸 수 있는 키를 보여 준다.
 function showHint({ rect, fixed, locked }) {
-  const purpose = info?.purpose;
-  let guide = null;
-  if (purpose === 'record') guide = rect ? '놓으면 녹화 준비' : '끌어서 녹화할 영역을 선택하세요';
-  else if (fixed && !locked) guide = '클릭해서 위치를 정하세요';
-  else if (!rect) guide = purpose === 'scroll' ? '끌어서 스크롤 캡처할 영역을 선택하세요' : '끌어서 캡처할 영역을 선택하세요';
-  $('guide').hidden = !guide;
-  $('keys').hidden = !!guide;
-  $('guide-text').textContent = guide ?? '';
+  const record = info?.purpose === 'record';
+  const following = fixed && !locked;
+  const early = following || !rect;
+  // 모니터를 고르는 화면에는 고를 영역이 없다.
+  $('guide-card').hidden = !(early && !pressing && info && info.mode !== 'full');
+  const [kind, title] = following ? ['fix', '고정 크기']
+    : record ? ['video', '영상 녹화']
+      : info?.purpose === 'scroll' ? ['scroll', '스크롤 캡처'] : ['drag', '캡처'];
+  $('guide-card').dataset.kind = kind;
+  $('card-title').textContent = title;
+  $('card-text').textContent = following ? '원하는 곳에서 한 번 누르세요' : '왼쪽 버튼을 꾹 누른 채 움직이세요';
+  $('info').hidden = !rect;
+  $('info').classList.toggle('alone', following);
+  $('hint').hidden = following;
+  $('guide').hidden = !record;
+  $('keys').hidden = record;
 }
 
 // 보호 영상 안내를 영역 가운데에 둔다. 화면 밖으로는 나가지 않는다.
@@ -266,6 +276,8 @@ stage.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
   document.activeElement.blur();
   showMessage('');
+  pressing = true;
+  showHint(state);
   const onRect = event.target === $('rect');
   if (state.fixed && !(state.locked && (onRect || event.target.dataset.kind))) {
     pointer('click', event, null);
@@ -297,6 +309,13 @@ const endDrag = (event) => {
 };
 stage.addEventListener('pointerup', endDrag);
 stage.addEventListener('pointercancel', endDrag);
+const release = () => {
+  if (!pressing) return;
+  pressing = false;
+  chain.then(() => showHint(state));
+};
+window.addEventListener('pointerup', release);
+window.addEventListener('pointercancel', release);
 document.documentElement.addEventListener('mouseenter', () => invoke('focus').catch(() => {}));
 document.addEventListener('contextmenu', (event) => event.preventDefault());
 
@@ -376,7 +395,7 @@ async function start() {
   if (info.purpose === 'record') {
     $('drm-text').textContent = '저작권 보호(DRM) 영상(넷플릭스 등)은 검게 녹화됩니다';
   }
-  showHint({ rect: null, fixed: false, locked: false });
+  showHint({ rect: null, fixed: info.mode === 'fixed', locked: false });
   placeInfo(null);
   $('cards').replaceChildren(...info.monitors.map((m) => {
     const card = document.createElement('button');
