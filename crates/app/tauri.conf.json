@@ -1,6 +1,6 @@
 {
   "productName": "KCapture",
-  "version": "0.9.22",
+  "version": "1.0.0",
   "identifier": "com.itsolvers.kcapture",
   "build": {
     "frontendDist": "../../ui"
