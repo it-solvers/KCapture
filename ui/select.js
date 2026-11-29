@@ -102,6 +102,8 @@ function showHint({ rect, fixed, locked }) {
       : info?.purpose === 'scroll' ? ['scroll', '스크롤 캡처'] : ['drag', '캡처'];
   $('guide-card').dataset.kind = kind;
   $('card-title').textContent = title;
+  // 가운데의 안내와 겹치지 않도록 보호 영상 안내는 안내가 사라진 뒤에 보여 준다.
+  if (!$('guide-card').hidden) $('drm').hidden = true;
   $('card-text').textContent = following ? '원하는 곳에서 한 번 누르세요' : '왼쪽 버튼을 꾹 누른 채 움직이세요';
   $('info').hidden = !rect;
   $('info').classList.toggle('alone', following);
@@ -113,8 +115,8 @@ function showHint({ rect, fixed, locked }) {
 // 보호 영상 안내를 영역 가운데에 둔다. 화면 밖으로는 나가지 않는다.
 function placeNotice(box) {
   const notice = $('drm');
-  notice.hidden = !box;
-  if (!box) return;
+  notice.hidden = !box || !$('guide-card').hidden;
+  if (notice.hidden) return;
   const { offsetWidth: width, offsetHeight: height } = notice;
   const inside = (at, length, screen) => Math.max(4, Math.min(at, screen - length - 4));
   notice.style.left = `${inside(box.left + (box.width - width) / 2, width, window.innerWidth)}px`;

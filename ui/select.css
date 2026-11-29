@@ -37,9 +37,8 @@ button:disabled { cursor: default; opacity: .4; }
 #info.alone #label { padding-right: 0; border-right: 0; }
 
 /* 영역을 고르기 전의 움직이는 안내. 마우스 그림의 왼쪽 버튼이 켜지고 오른쪽에서 네모를 그린다.
-   클릭과 끌기는 아래로 통과한다. 고정 크기는 틀이 마우스를 따라다녀 위쪽에 둔다. */
+   화면 가운데에 두며 클릭과 끌기는 아래로 통과한다. */
 #guide-card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 28px 16px; border-radius: 30px; background: rgba(28, 30, 36, .94); border: 1px solid rgba(255, 255, 255, .35); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); color: #fff; white-space: nowrap; pointer-events: none; }
-#guide-card[data-kind="fix"] { top: 26%; }
 #card-title { padding: 2px 14px; border-radius: 12px; background: #5e5ce6; font-size: 13px; font-weight: 700; }
 #card-text { color: #9cc2ff; font-size: 17px; }
 #guide-card .cancel { margin-top: -8px; color: #d4d4d8; font-size: 12.5px; }
