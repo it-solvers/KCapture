@@ -129,7 +129,42 @@ pub fn run() {
     report.run("컴퓨터 소리 녹음(루프백)", loopback);
     report.run("마이크 3초", microphone);
     println!("\n끝났습니다. 결과: {}", report.folder.display());
+    if let Some(address) = option_env!("PROBE_UPLOAD") {
+        match upload(&report.folder, address) {
+            Ok(count) => println!("결과 {count}개를 맥({address})에 보냈습니다."),
+            Err(e) => println!("결과를 보내지 못했습니다: {e}"),
+        }
+    }
     wait_enter();
+}
+
+/// 결과 파일을 같은 컴퓨터의 가상 네트워크에 있는 맥(`serve.py`)으로 보낸다. 주소는 빌드할 때
+/// `PROBE_UPLOAD`로 준 값뿐이며, 없으면 아무것도 보내지 않는다.
+fn upload(folder: &Path, address: &str) -> Res<usize> {
+    use std::io::{Read, Write};
+    let mut count = 0;
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let data = std::fs::read(&path)?;
+        let mut stream = std::net::TcpStream::connect(address)?;
+        stream.set_read_timeout(Some(Duration::from_secs(20)))?;
+        write!(
+            stream,
+            "PUT /result/{name} HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            data.len()
+        )?;
+        stream.write_all(&data)?;
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer)?;
+        if !answer.starts_with("HTTP/1.0 200") && !answer.starts_with("HTTP/1.1 200") {
+            return Err(format!("{name}: {}", answer.lines().next().unwrap_or_default()).into());
+        }
+        count += 1;
+    }
+    Ok(count)
 }
 
 fn wait_enter() {
