@@ -1,8 +1,11 @@
 #!/bin/sh
-# 앱에 함께 넣는 FFmpeg를 공식 소스로 만든다(macOS, 애플 실리콘).
+# 앱에 함께 넣는 FFmpeg를 공식 소스로 만든다(애플 실리콘 맥에서 실행).
+#
+#   sh build_ffmpeg.sh          macOS용 → target/ffmpeg
+#   sh build_ffmpeg.sh windows  Windows(x64)용 → target/ffmpeg-windows (mingw-w64와 nasm 필요)
 #
 # K캡처가 쓰는 기능만 넣는다. 기능이 늘면(예: 소리) 아래 목록에 더한다.
-# 결과는 target/ffmpeg에 놓이며, 소스를 받을 때만 네트워크를 쓴다.
+# 소스를 받을 때만 네트워크를 쓴다.
 set -eu
 cd "$(dirname "$0")"
 
@@ -17,10 +20,23 @@ work="$PWD/target/ffmpeg-build"
 prefix="$work/prefix"
 out="$PWD/target/ffmpeg"
 jobs=$(sysctl -n hw.ncpu)
+target=${1:-mac}
+cross=x86_64-w64-mingw32-
 # 앱이 지원하는 가장 낮은 macOS
 export MACOSX_DEPLOYMENT_TARGET=13.0
 
 [ "$(uname -m)" = arm64 ] || { echo "애플 실리콘 맥에서만 만듭니다" >&2; exit 1; }
+case $target in
+mac) exe= ;;
+windows)
+    exe=.exe
+    command -v "${cross}gcc" >/dev/null || { echo "mingw-w64가 필요합니다: brew install mingw-w64" >&2; exit 1; }
+    command -v nasm >/dev/null || { echo "nasm이 필요합니다: brew install nasm" >&2; exit 1; }
+    prefix="$work/prefix-windows"
+    out="$PWD/target/ffmpeg-windows"
+    ;;
+*) echo "알 수 없는 대상: $target" >&2; exit 1 ;;
+esac
 command -v pkg-config >/dev/null || { echo "pkg-config가 필요합니다: brew install pkgconf" >&2; exit 1; }
 mkdir -p "$work"
 
@@ -37,14 +53,29 @@ git -C "$x264" cat-file -e "$X264_COMMIT^{commit}" 2>/dev/null ||
     git -C "$x264" fetch -q --depth 1 origin "$X264_COMMIT"
 git -C "$x264" checkout -q --force "$X264_COMMIT"
 
-rm -rf "$prefix" "$work/ffmpeg-$FFMPEG_VERSION"
-tar -xf "$archive" -C "$work"
+if [ "$target" = windows ]; then
+    # macOS용 빌드 결과와 섞이지 않게 따로 풀어서 만든다.
+    source="$work/windows"
+    rm -rf "$prefix" "$source"
+    mkdir -p "$source/x264"
+    git -C "$x264" archive "$X264_COMMIT" | tar -x -C "$source/x264"
+    x264="$source/x264"
+else
+    source="$work"
+    rm -rf "$prefix" "$source/ffmpeg-$FFMPEG_VERSION"
+fi
+tar -xf "$archive" -C "$source"
 
 echo "== x264"
 (
     cd "$x264"
-    ./configure --prefix="$prefix" --enable-static --enable-pic --disable-cli --disable-opencl
-    make clean >/dev/null
+    if [ "$target" = windows ]; then
+        ./configure --prefix="$prefix" --enable-static --disable-cli --disable-opencl \
+            --host=x86_64-w64-mingw32 --cross-prefix="$cross"
+    else
+        ./configure --prefix="$prefix" --enable-static --enable-pic --disable-cli --disable-opencl
+        make clean >/dev/null
+    fi
     make -j"$jobs"
     make install
 )
@@ -63,19 +94,33 @@ options="--enable-gpl --enable-libx264
 
 echo "== FFmpeg"
 (
-    cd "$work/ffmpeg-$FFMPEG_VERSION"
+    cd "$source/ffmpeg-$FFMPEG_VERSION"
     # 이 컴퓨터에 설치된 다른 라이브러리는 찾지 않고 방금 만든 x264만 쓴다.
     # shellcheck disable=SC2086
     # 설치하지 않으므로 prefix는 쓰지 않는다. 만든 컴퓨터의 경로가 남지 않게 정해 둔 값을 준다.
+    platform=
+    if [ "$target" = windows ]; then
+        # 다른 DLL 없이 실행되도록 모두 정적으로 묶는다.
+        platform="--arch=x86_64 --target-os=mingw32 --cross-prefix=$cross --pkg-config=pkg-config
+            --extra-ldflags=-static"
+    fi
     PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" ./configure --prefix=/kcapture \
-        --pkg-config-flags=--static $options
+        --pkg-config-flags=--static $platform $options
     make -j"$jobs"
 )
 
-built="$work/ffmpeg-$FFMPEG_VERSION"
+built="$source/ffmpeg-$FFMPEG_VERSION"
 # 함께 배포할 때 필요한 다른 라이브러리가 없어야 한다.
 for program in ffmpeg ffprobe; do
-    if otool -L "$built/$program" | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib/|/System/)'; then
+    if [ "$target" = windows ]; then
+        # mingw가 따로 넣어야 하는 DLL이 있으면 안 된다.
+        needs=$("${cross}objdump" -p "$built/$program.exe" | grep "DLL Name" |
+            grep -iE 'lib(gcc|stdc|winpthread|x264|iconv)|zlib' || true)
+    else
+        needs=$(otool -L "$built/$program" | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib/|/System/)' || true)
+    fi
+    if [ -n "$needs" ]; then
+        echo "$needs" >&2
         echo "$program이 시스템에 없는 라이브러리에 기댑니다" >&2
         exit 1
     fi
@@ -83,7 +128,7 @@ done
 
 rm -rf "$out"
 mkdir -p "$out/licenses"
-cp "$built/ffmpeg" "$built/ffprobe" "$out/"
+cp "$built/ffmpeg$exe" "$built/ffprobe$exe" "$out/"
 cp "$built/COPYING.GPLv2" "$out/licenses/FFmpeg-GPLv2.txt"
 cp "$x264/COPYING" "$out/licenses/x264-GPLv2.txt"
 cat > "$out/licenses/NOTICE.txt" <<NOTICE
@@ -106,4 +151,4 @@ https://github.com/it-solvers/KCapture
 FFmpeg 설정:
 $options
 NOTICE
-echo "만들었습니다: $out/ffmpeg"
+echo "만들었습니다: $out/ffmpeg$exe"

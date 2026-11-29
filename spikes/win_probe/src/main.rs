@@ -7,10 +7,17 @@ mod tone;
 
 #[cfg(windows)]
 mod probe;
+#[cfg(windows)]
+mod video;
 
 #[cfg(windows)]
 fn main() {
-    probe::run();
+    // `ffmpeg`를 붙여 실행하면 영상 저장 시험만 한다.
+    if std::env::args().nth(1).as_deref() == Some("ffmpeg") {
+        probe::run_video();
+    } else {
+        probe::run();
+    }
 }
 
 #[cfg(not(windows))]

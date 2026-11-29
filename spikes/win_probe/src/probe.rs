@@ -50,6 +50,7 @@ static WHEEL: AtomicI32 = AtomicI32::new(0);
 
 struct Report {
     folder: PathBuf,
+    file: &'static str,
     lines: Vec<String>,
 }
 
@@ -64,7 +65,7 @@ impl Report {
         self.lines.push(line);
         // 도중에 멈춰도 그때까지의 결과가 남게 항목마다 다시 쓴다.
         let text = format!("\u{feff}{}\r\n", self.lines.join("\r\n"));
-        if let Err(e) = std::fs::write(self.folder.join("report.txt"), text) {
+        if let Err(e) = std::fs::write(self.folder.join(self.file), text) {
             eprintln!("결과를 쓰지 못했습니다: {e}");
         }
     }
@@ -97,6 +98,7 @@ pub fn run() {
     println!("시험음이 5초쯤 들립니다.\n");
     let mut report = Report {
         folder,
+        file: "report.txt",
         lines: Vec::new(),
     };
     report.run("배율 인식 설정", |_| {
@@ -128,14 +130,51 @@ pub fn run() {
     report.run("잠자기 막기", |_| keep_awake());
     report.run("컴퓨터 소리 녹음(루프백)", loopback);
     report.run("마이크 3초", microphone);
-    println!("\n끝났습니다. 결과: {}", report.folder.display());
+    send(&report.folder);
+    wait_enter();
+}
+
+/// FFmpeg 영상 저장 시험만 실행한다. `ffmpeg.exe`와 `ffprobe.exe`가 실행 파일 옆에 있어야 한다.
+pub fn run_video() {
+    // SAFETY: 프로그램 시작 때 한 번 배율 인식 방식을 정한다.
+    let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    let tools = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_default();
+    let folder = tools.join("w0-video");
+    if let Err(e) = std::fs::create_dir_all(&folder) {
+        eprintln!("결과 폴더를 만들지 못했습니다: {e}");
+        wait_enter();
+        return;
+    }
+    println!("K캡처 윈도우 영상 저장 시험. 약 30초 걸립니다.\n");
+    let mut report = Report {
+        folder,
+        file: "report-video.txt",
+        lines: Vec::new(),
+    };
+    let window = TestWindow::open();
+    if let Some(w) = &window {
+        w.animate.store(true, Ordering::SeqCst);
+    }
+    report.run("화면 10초를 MP4로 저장", |f| {
+        crate::video::record(&tools, f)
+    });
+    drop(window);
+    report.run("압축 속도", |f| crate::video::speed(&tools, f));
+    send(&report.folder);
+    wait_enter();
+}
+
+fn send(folder: &Path) {
+    println!("\n끝났습니다. 결과: {}", folder.display());
     if let Some(address) = option_env!("PROBE_UPLOAD") {
-        match upload(&report.folder, address) {
+        match upload(folder, address) {
             Ok(count) => println!("결과 {count}개를 맥({address})에 보냈습니다."),
             Err(e) => println!("결과를 보내지 못했습니다: {e}"),
         }
     }
-    wait_enter();
 }
 
 /// 결과 파일을 같은 컴퓨터의 가상 네트워크에 있는 맥(`serve.py`)으로 보낸다. 주소는 빌드할 때
