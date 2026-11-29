@@ -91,6 +91,25 @@ pub fn raise(
     })
 }
 
+/// 일반 창의 크기. 작은 화면에서는 작업 영역(작업 표시줄·메뉴 막대를 뺀 곳) 안에 들어오게 줄인다.
+pub fn fit_screen(app: &AppHandle, width: f64, height: f64) -> (f64, f64) {
+    let area = app.primary_monitor().ok().flatten().map(|m| {
+        let size = m.work_area().size.to_logical::<f64>(m.scale_factor());
+        (size.width, size.height)
+    });
+    match area {
+        Some(area) => within(area, (width, height)),
+        None => (width, height),
+    }
+}
+
+/// 작업 영역 `area` 안에 제목 막대까지 들어가는 창 크기.
+fn within(area: (f64, f64), size: (f64, f64)) -> (f64, f64) {
+    /// 창의 제목 막대와 테두리가 차지하는 높이.
+    const FRAME: f64 = 40.0;
+    (size.0.min(area.0), size.1.min(area.1 - FRAME))
+}
+
 /// 윈도우의 화면 좌표(실제 픽셀). `at`은 모니터 왼쪽 위에서 잰 화면 좌표(배율 적용 전)다.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn physical(info: &MonitorInfo, at: (f64, f64)) -> (i32, i32) {
@@ -124,6 +143,12 @@ pub fn pin(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_fit_inside_a_small_screen() {
+        assert_eq!(within((1109.0, 712.0), (560.0, 720.0)), (560.0, 672.0));
+        assert_eq!(within((1920.0, 1040.0), (880.0, 720.0)), (880.0, 720.0));
+    }
 
     #[test]
     fn windows_position_returns_to_physical_pixels() {

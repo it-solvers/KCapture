@@ -1,0 +1,53 @@
+/* 윈도우의 일반 창(설정, 캡처 목록, 처음 실행 안내, 알림 창, 화면 안내) 모양. Windows 11의 모서리, 글꼴,
+   스위치, 항목 카드를 따르고 주 버튼의 보라색은 맥과 같게 둔다(2026-11-29 결정). html.win에만 적용한다. */
+html.win body { font-family: "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", system-ui, sans-serif; }
+html.win body:not(.toast):has(#tabs), html.win body:has(#page), html.win body.notice { background: #f3f3f3; }
+
+html.win .btn, html.win .secondary, html.win .primary, html.win #page button, html.win .notice button, html.win #dialog .actions .btn { height: 32px; border-radius: 4px; border: 1px solid #d1d1d1; border-bottom-color: #b5b5b5; font-size: 14px; }
+html.win .btn:hover:not(:disabled), html.win .secondary:hover, html.win #page button:hover, html.win .notice button:hover:not(:disabled) { background-color: #f6f6f6; }
+html.win .primary, html.win #page button.primary, html.win #page button.dark, html.win .notice button.primary, html.win #dialog .actions .btn.confirm { border-color: #5e5ce6; border-bottom-color: #4b49c9; background: #5e5ce6; color: #fff; }
+html.win .primary:hover, html.win #page button.primary:hover, html.win .notice button.primary:hover:not(:disabled) { background-color: #6d6be8; }
+html.win #dialog .actions .btn.danger, html.win #selection button.danger { border-color: #ff453a; background: #ff453a; color: #fff; }
+html.win button:focus-visible, html.win input:focus-visible { outline: 2px solid #18181b; outline-offset: 1px; }
+
+html.win input { height: 32px; border-radius: 4px; border-color: #d1d1d1; border-bottom-color: #8a8a8a; }
+html.win input:focus { border-bottom: 2px solid #5e5ce6; outline: 0; }
+
+/* 왼쪽 탭: 고른 항목은 옅은 바탕과 왼쪽 막대 */
+html.win nav { background: #f3f3f3; }
+html.win #tabs button { position: relative; height: 36px; border-radius: 4px; }
+html.win #tabs button:hover { background: #eaeaea; }
+html.win #tabs button.on { background: #eaeaea; color: #18181b; font-weight: 600; }
+html.win #tabs button.on::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: #5e5ce6; }
+
+/* 설정 항목 카드 */
+html.win .row:has(> .what) { margin-bottom: 4px; padding: 10px 14px; background: #fff; border: 1px solid #e5e5e5; border-radius: 5px; }
+html.win .about { margin-bottom: 4px; padding: 16px 14px; background: #fff; border: 1px solid #e5e5e5; border-radius: 5px; }
+html.win .segment { gap: 0; padding: 2px; border: 1px solid #d1d1d1; border-radius: 4px; background: #fff; }
+html.win .segment button { position: relative; height: 28px; border-radius: 3px; }
+html.win .segment button.on { background: #ececec; box-shadow: none; font-weight: 600; }
+html.win .segment button.on::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: 0; height: 3px; border-radius: 2px; background: #5e5ce6; }
+html.win .toggle { width: 40px; height: 20px; border: 1px solid #8a8a8a; border-radius: 10px; background: #fff; }
+html.win .toggle::after { left: 3px; top: 3px; width: 12px; height: 12px; border-radius: 6px; background: #5d5d5d; }
+html.win .toggle.on { border-color: #5e5ce6; background: #5e5ce6; }
+html.win .toggle.on::after { left: 23px; background: #fff; }
+html.win kbd { border-radius: 4px; letter-spacing: 0; }
+html.win .notice, html.win #message { border-radius: 4px; }
+
+/* 캡처 목록 */
+html.win #list { background: #fff; border-color: #e5e5e5; border-radius: 6px; }
+html.win #selection { border-radius: 6px; }
+html.win .row .actions button, html.win #selection button { border-radius: 4px; }
+html.win .thumb { border-radius: 4px; }
+html.win #menu { border: 1px solid #d6d6d6; border-radius: 8px; background: #f9f9f9; box-shadow: 0 8px 20px rgba(0, 0, 0, .18); }
+html.win #menu button { border-radius: 4px; }
+html.win #dialog .card { border-radius: 8px; background: #fff; }
+
+/* 처음 실행 안내와 화면 안내 */
+html.win #page .card, html.win .keys { border-radius: 6px; }
+html.win .box { background: #fff; border: 1px solid #e5e5e5; border-radius: 5px; }
+html.win #page .box button { height: 28px; border: 0; background: transparent; color: #5e5ce6; }
+html.win #bubble { border-radius: 8px; }
+html.win #bubble #skip { border: 0; background: transparent; }
+html.win .menu { border: 1px solid #d6d6d6; border-radius: 8px; background: #f9f9f9; }
+html.win .menu div { border-radius: 4px; }

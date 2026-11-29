@@ -46,15 +46,68 @@ pub fn reveal_file(path: &Path) -> Result<(), OpenError> {
     run(Command::new("/usr/bin/open").arg("-R").arg(path))
 }
 
+/// 윈도우 셸(탐색기 바탕)에 `target`을 기본 방식으로 열게 한다. 크레이트 안에서만 쓴다.
+#[cfg(windows)]
+pub(crate) fn open_target(target: impl AsRef<std::ffi::OsStr>) -> Result<(), OpenError> {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr::null;
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(
+            window: *const c_void,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show: i32,
+        ) -> isize;
+    }
+    /// `SW_SHOWNORMAL`.
+    const SHOW: i32 = 1;
+    let file: Vec<u16> = target.as_ref().encode_wide().chain([0]).collect();
+    // SAFETY: 0으로 끝나는 글을 넘기고, 나머지는 생략을 뜻하는 빈 포인터다.
+    let result = unsafe { ShellExecuteW(null(), null(), file.as_ptr(), null(), null(), SHOW) };
+    // 32 이하의 값은 실패다.
+    if result > 32 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error().into())
+    }
+}
+
 /// 컴퓨터의 기본 프로그램으로 파일을 연다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub fn open_file(path: &Path) -> Result<(), OpenError> {
+    existing(path)?;
+    open_target(path)
+}
+
+/// 파일이 선택된 상태로 폴더를 연다.
+#[cfg(windows)]
+pub fn reveal_file(path: &Path) -> Result<(), OpenError> {
+    use std::os::windows::process::CommandExt;
+
+    existing(path)?;
+    // 탐색기는 성공해도 실패 상태로 끝나므로 켰는지만 확인한다. 윈도우 파일 이름에는 따옴표가 없다.
+    // 경로의 `/`는 탐색기가 알아듣지 못해 바꾼다.
+    let path = path.to_string_lossy().replace('/', "\\");
+    std::process::Command::new("explorer.exe")
+        .raw_arg(format!("/select,\"{path}\""))
+        .spawn()?;
+    Ok(())
+}
+
+/// 컴퓨터의 기본 프로그램으로 파일을 연다.
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn open_file(path: &Path) -> Result<(), OpenError> {
     existing(path)?;
     Err(io::Error::from(io::ErrorKind::Unsupported).into())
 }
 
 /// 파일이 선택된 상태로 폴더를 연다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn reveal_file(path: &Path) -> Result<(), OpenError> {
     existing(path)?;
     Err(io::Error::from(io::ErrorKind::Unsupported).into())

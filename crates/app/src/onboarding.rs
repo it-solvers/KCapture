@@ -5,6 +5,7 @@ use kcapture_platform::{Permission, is_granted};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+use crate::overlay_window::fit_screen;
 use crate::{gui, settings_window};
 
 /// 설정 안내와 권한 안내 창 이름.
@@ -29,10 +30,11 @@ fn open_welcome(app: &AppHandle) {
             let _ = window.set_focus();
             return;
         }
+        let (width, height) = fit_screen(&app, 560.0, 720.0);
         let built =
             WebviewWindowBuilder::new(&app, WELCOME, WebviewUrl::App("welcome.html".into()))
                 .title("K캡처 처음 실행 안내")
-                .inner_size(560.0, 720.0)
+                .inner_size(width, height)
                 .resizable(false)
                 .center()
                 .build();

@@ -121,7 +121,7 @@ function emptyView() {
   return el('div', { className: 'empty' },
     el('div', { className: 'frame' }),
     el('b', { textContent: '아직 캡처한 파일이 없습니다' }),
-    el('div', { textContent: `단축키 ${library.capture_key ?? ''}로 영역을 선택해 캡처하거나 메뉴 막대의 K캡처 아이콘에서 시작하세요` }),
+    el('div', { textContent: `단축키 ${library.capture_key ?? ''}로 영역을 선택해 캡처하거나 ${window.WIN ? '작업 표시줄' : '메뉴 막대'}의 K캡처 아이콘에서 시작하세요` }),
     el('div', { className: 'actions' },
       el('button', { type: 'button', className: 'primary', textContent: '영역 선택 캡처 시작', onclick: () => invoke('library_capture').catch((e) => showMessage(String(e))) }),
       el('button', { type: 'button', className: 'secondary', textContent: '영상 녹화 시작', onclick: () => invoke('library_record').catch((e) => showMessage(String(e))) })));

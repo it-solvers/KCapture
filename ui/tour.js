@@ -9,9 +9,10 @@ let index = 0;
 
 const key = (i) => view.hotkeys[i]?.[1] ?? '';
 
-// 메뉴 막대 아이콘의 위치. 알 수 없으면 오른쪽 위로 가정한다.
+// 메뉴 막대(윈도우는 작업 표시줄) 아이콘의 위치. 알 수 없으면 맥은 오른쪽 위, 윈도우는 오른쪽 아래로 가정한다.
 function iconRect() {
-  const [x, y, w, h] = view.icon ?? [window.innerWidth - 220, 0, 32, 24];
+  const guess = window.WIN ? [window.innerWidth - 220, window.innerHeight - 44, 32, 40] : [window.innerWidth - 220, 0, 32, 24];
+  const [x, y, w, h] = view.icon ?? guess;
   return { left: x, top: y, width: w, height: h };
 }
 
@@ -34,8 +35,10 @@ function drawMenu(highlight) {
   });
   menu.append(...nodes);
   menu.style.left = `${Math.max(8, Math.min(icon.left + icon.width / 2 - 115, window.innerWidth - 238))}px`;
-  menu.style.top = `${icon.top + icon.height + 6}px`;
   $('stage').replaceChildren(menu);
+  // 아이콘이 화면 아래쪽에 있으면 메뉴를 위에 그린다.
+  const below = icon.top + icon.height + 6;
+  menu.style.top = `${below + menu.offsetHeight > window.innerHeight ? icon.top - menu.offsetHeight - 6 : below}px`;
   const lit = nodes.filter((_, n) => highlight.includes(rows[n][0]));
   const first = lit[0].getBoundingClientRect();
   const last = lit[lit.length - 1].getBoundingClientRect();
@@ -54,7 +57,7 @@ function drawSample() {
 const STEPS = [
   {
     title: () => 'K캡처는 여기에 있습니다',
-    text: () => '창을 닫아도 앱은 계속 실행됩니다. 아이콘을 누르면 모든 기능이 나옵니다.',
+    text: () => `창을 닫아도 앱은 계속 실행됩니다. 아이콘을 누르면 모든 기능이 나옵니다.${window.WIN ? ' 아이콘이 안 보이면 작업 표시줄의 ^ 안에 있습니다.' : ''}`,
     target: () => {
       $('stage').replaceChildren();
       const r = iconRect();
@@ -92,7 +95,11 @@ function show() {
   const { offsetWidth: w, offsetHeight: h } = $('bubble');
   let left = rect.left + rect.width + 20;
   let top = rect.top;
-  if (index === 0) { left = rect.left + rect.width / 2 - w / 2; top = rect.top + rect.height + 22; }
+  if (index === 0) {
+    left = rect.left + rect.width / 2 - w / 2;
+    top = rect.top + rect.height + 22;
+    if (top + h > window.innerHeight) top = rect.top - h - 22;
+  }
   else if (index >= 2) left = rect.left - w - 28;
   $('bubble').style.left = `${Math.max(8, Math.min(left, window.innerWidth - w - 8))}px`;
   $('bubble').style.top = `${Math.max(8, Math.min(top, window.innerHeight - h - 8))}px`;

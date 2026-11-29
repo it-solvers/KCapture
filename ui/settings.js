@@ -66,8 +66,9 @@ function microphoneRow(on) {
   const supported = view.microphone_supported;
   const control = toggle('마이크 녹음', on && supported, 'microphone');
   control.disabled = !supported;
-  let desc = '내 목소리를 함께 녹음합니다. 시스템 설정의 사운드 > 입력에서 고른 마이크를 쓰며, 스피커 소리가 다시 들어가지 않게 헤드폰을 권합니다';
-  if (!supported) desc = '마이크 녹음은 macOS 15 이상에서 쓸 수 있습니다';
+  const where = window.WIN ? 'Windows 설정의 시스템 > 소리 > 입력' : '시스템 설정의 사운드 > 입력';
+  let desc = `내 목소리를 함께 녹음합니다. ${where}에서 고른 마이크를 쓰며, 스피커 소리가 다시 들어가지 않게 헤드폰을 권합니다`;
+  if (!supported) desc = window.WIN ? '윈도우의 마이크 녹음은 아직 준비 중입니다' : '마이크 녹음은 macOS 15 이상에서 쓸 수 있습니다';
   else if (on && !view.microphone_allowed) desc = '마이크 권한을 허용해야 녹음됩니다. 껐다가 다시 켜면 허용 안내나 시스템 설정이 열립니다';
   return row('마이크 녹음', desc, control);
 }
@@ -150,7 +151,7 @@ function scrollTab({ scroll }) {
   return [
     row('최대 높이', '넘으면 멈춥니다. ✓ 버튼으로 저장하거나 ＋ 버튼으로 나눠 계속합니다',
       number('최대 높이', scroll.max_height, 1000000, 'max_height'), unit('픽셀')),
-    fixedRow('위쪽 고정 영역(메뉴 막대 등)', '스크롤해도 움직이지 않는 부분입니다. 자동 감지가 틀리면 직접 입력하세요', scroll.fixed_top, 'fixed_top'),
+    fixedRow(`위쪽 고정 영역(${window.WIN ? '제목 막대' : '메뉴 막대'} 등)`, '스크롤해도 움직이지 않는 부분입니다. 자동 감지가 틀리면 직접 입력하세요', scroll.fixed_top, 'fixed_top'),
     fixedRow('아래쪽 고정 영역', '', scroll.fixed_bottom, 'fixed_bottom'),
     row('화면이 멈출 때까지 최대 대기', '시간이 지나면 그대로 진행합니다',
       number('최대 대기', scroll.settle_timeout_secs, 600, 'settle_timeout_secs'), unit('초')),

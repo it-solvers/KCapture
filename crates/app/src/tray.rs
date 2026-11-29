@@ -24,8 +24,10 @@ use crate::{
 };
 
 /// 메뉴나 알림 창이 사라진 뒤에 화면을 찍도록 기다리는 시간.
-/// 윈도우의 메뉴는 서서히 사라져 더 오래 기다린다(200밀리초에서는 메뉴 잔상이 찍혔다).
-const SETTLE: Duration = Duration::from_millis(if cfg!(windows) { 450 } else { 200 });
+const SETTLE: Duration = Duration::from_millis(200);
+/// 메뉴에서 시작했을 때 기다리는 시간. 윈도우는 메뉴와 아이콘 팝업(^)이 서서히 사라져 더 오래
+/// 기다린다.
+const MENU_SETTLE: Duration = Duration::from_millis(if cfg!(windows) { 700 } else { 200 });
 
 /// 메뉴와 단축키로 하는 일.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,18 +92,19 @@ const CANCEL_ID: &str = "cancel-record";
 const RECOVERY_DELAY: Duration = Duration::from_secs(2);
 /// 영역 선택 캡처를 시작한다. 목록 화면의 버튼에서 쓴다.
 pub fn start_region(app: &AppHandle) {
-    perform(app, Action::Region);
+    perform(app, Action::Region, SETTLE);
 }
 
 /// 녹화할 영역을 고른다. 목록 화면의 버튼에서 쓴다.
 pub fn start_record(app: &AppHandle) {
-    perform(app, Action::Record);
+    perform(app, Action::Record, SETTLE);
 }
 
 /// 캡처가 겹쳐 실행되지 않게 한다.
 static CAPTURING: AtomicBool = AtomicBool::new(false);
 
-fn perform(app: &AppHandle, action: Action) {
+/// `settle`은 화면을 찍기 전에 기다리는 시간이다.
+fn perform(app: &AppHandle, action: Action, settle: Duration) {
     if action == Action::Quit {
         // 녹화 중이면 저장한 뒤에 끝낸다.
         if record_window::is_active(app) {
@@ -152,12 +155,20 @@ fn perform(app: &AppHandle, action: Action) {
             return;
         }
         notify::close_toasts(&app);
-        std::thread::sleep(SETTLE);
+        std::thread::sleep(settle);
         if let Err(e) = capture(&app, action) {
             gui::report_error(&app, &format!("{e:#}"));
         }
     });
 }
+
+/// 평소의 아이콘. 맥은 메뉴 막대의 밝기에 맞춰 칠해지는 모양만, 윈도우는 밝고 어두운 작업 표시줄에서
+/// 모두 보이도록 색이 있는 앱 아이콘을 쓴다.
+const TRAY_ICON: &[u8] = if cfg!(windows) {
+    include_bytes!("../icons/tray-windows.png")
+} else {
+    include_bytes!("../icons/tray.png")
+};
 
 /// 살아 있는 동안 캡처 중이며, 버리면 [`CAPTURING`]을 푼다.
 struct Busy;
@@ -439,7 +450,7 @@ fn register_hotkeys(app: &AppHandle, keys: &HotkeySettings) -> Vec<String> {
             .global_shortcut()
             .on_shortcut(key, move |app, _, event| {
                 if event.state() == ShortcutState::Pressed {
-                    perform(app, action);
+                    perform(app, action, SETTLE);
                 }
             });
         if let Err(e) = result {
@@ -476,8 +487,7 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
         // 설정 파일이 깨져도 앱은 켜서 이유를 알린다. 파일은 건드리지 않는다.
         Err(e) => (Settings::default(), Some(e.to_string())),
     };
-    let icon = Image::from_bytes(include_bytes!("../icons/tray.png"))
-        .context("메뉴 막대 아이콘을 읽지 못했습니다")?;
+    let icon = Image::from_bytes(TRAY_ICON).context("메뉴 막대 아이콘을 읽지 못했습니다")?;
     TrayIconBuilder::with_id("main")
         .icon(icon)
         .icon_as_template(true)
@@ -495,7 +505,7 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
                 .map(|(action, ..)| action)
                 .or_else(|| (event.id() == "pause").then_some(Action::Pause));
             if let Some(action) = action {
-                perform(app, action);
+                perform(app, action, MENU_SETTLE);
             }
         })
         .build(app)?;
@@ -511,8 +521,9 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
     let failed = register_hotkeys(&handle, &settings.hotkeys);
     if !failed.is_empty() {
         let message = format!(
-            "다른 프로그램이 쓰고 있거나 잘못된 단축키입니다: {}. 메뉴 막대에서는 계속 쓸 수 있습니다.",
-            failed.join(", ")
+            "다른 프로그램이 쓰고 있거나 잘못된 단축키입니다: {}. {}에서는 계속 쓸 수 있습니다.",
+            failed.join(", "),
+            kcapture_platform::TRAY_NAME
         );
         notify::show_message(&handle, "일부 단축키를 등록하지 못했습니다", &message);
     }
@@ -529,7 +540,7 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
         std::thread::sleep(RECOVERY_DELAY);
         record_recovery::offer(&recovering);
     });
-    println!("K캡처가 메뉴 막대에서 실행 중입니다");
+    println!("K캡처가 실행 중입니다({})", kcapture_platform::TRAY_NAME);
     Ok(())
 }
 

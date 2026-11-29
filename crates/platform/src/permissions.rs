@@ -116,8 +116,18 @@ pub fn is_granted(permission: Permission) -> bool {
     cfg!(windows) && permission == Permission::ScreenCapture
 }
 
+/// 윈도우 설정의 마이크 화면을 연다. 다른 항목은 윈도우에서 허용받지 않는다.
+#[cfg(windows)]
+pub fn open_permission_settings(permission: Permission) -> Result<(), OpenError> {
+    match permission {
+        // 이 컴퓨터의 설정을 여는 주소이며 네트워크를 쓰지 않는다.
+        Permission::Microphone => crate::open::open_target("ms-settings:privacy-microphone"),
+        _ => Err(std::io::Error::from(std::io::ErrorKind::Unsupported).into()),
+    }
+}
+
 /// 시스템 설정의 해당 권한 화면을 연다. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn open_permission_settings(_permission: Permission) -> Result<(), OpenError> {
     Err(std::io::Error::from(std::io::ErrorKind::Unsupported).into())
 }

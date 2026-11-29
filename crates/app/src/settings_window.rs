@@ -26,9 +26,10 @@ pub fn open(app: &AppHandle) {
             let _ = window.show().and_then(|()| window.set_focus());
             return;
         }
+        let (width, height) = crate::overlay_window::fit_screen(&app, 880.0, 720.0);
         let built = WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("settings.html".into()))
             .title("K캡처 설정")
-            .inner_size(880.0, 720.0)
+            .inner_size(width, height)
             .min_inner_size(720.0, 480.0)
             .center()
             .build();
@@ -194,7 +195,10 @@ fn check_shortcut(shortcut: &str) -> Result<(), String> {
     {
         Ok(())
     } else {
-        Err("Control, Option(Alt), Command 중 하나를 함께 누르세요".to_owned())
+        Err(format!(
+            "{} 중 하나를 함께 누르세요",
+            kcapture_platform::MODIFIER_NAMES
+        ))
     }
 }
 
