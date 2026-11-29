@@ -19,6 +19,7 @@ cp target/release/KCapture "$app/Contents/MacOS/KCapture"
 cp target/ffmpeg/ffmpeg "$app/Contents/Resources/ffmpeg"
 cp -R target/ffmpeg/licenses "$app/Contents/Resources/licenses"
 python3 -I licenses.py "$app/Contents/Resources/licenses/Rust-libraries.txt"
+cp LICENSE "$app/Contents/Resources/licenses/KCapture-LICENSE.txt"
 cp crates/app/icons/icon.icns "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
