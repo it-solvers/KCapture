@@ -38,6 +38,11 @@ const CURSOR: &str = "record-cursor";
 const BAR_SIZE: (f64, f64) = (240.0, 82.0);
 /// 커서를 고르는 창의 크기.
 const CURSOR_SIZE: (f64, f64) = (340.0, 336.0);
+/// 녹화할 크기를 고르는 창과 그 크기.
+const SIZE: &str = "record-size";
+const SIZE_SIZE: (f64, f64) = (320.0, 204.0);
+/// 단추 곁에 여는 창들. 한 번에 하나만 연다.
+const PANELS: [&str; 2] = [CURSOR, SIZE];
 /// 영역과 단추 사이.
 const GAP: f64 = 8.0;
 /// 끄기 전에 영상 저장을 기다리는 최대 시간.
@@ -345,7 +350,7 @@ fn close(app: &AppHandle) -> bool {
     let quit = lock(&app.state::<Recording>().0)
         .take()
         .is_some_and(|a| a.quit);
-    for label in [BORDER, BAR, CURSOR] {
+    for label in [BORDER, BAR, CURSOR, SIZE] {
         if let Some(window) = app.get_webview_window(label) {
             // 이미 닫히는 중이면 실패해도 된다.
             let _ = window.destroy();
@@ -455,8 +460,8 @@ fn waiting_region(app: &AppHandle) -> Option<Region> {
 
 /// 손잡이보다 위에 있어야 하는 창이 그 지점을 쓰는지 여부.
 fn covered(app: &AppHandle, info: &MonitorInfo, point: (f64, f64)) -> bool {
-    // 커서를 고르는 동안에는 영역을 고치지 않는다.
-    app.get_webview_window(CURSOR).is_some()
+    // 커서나 크기를 고르는 동안에는 영역 손잡이를 쓰지 않는다.
+    PANELS.iter().any(|l| app.get_webview_window(l).is_some())
         || waiting_region(app).is_some_and(|region| {
             let (left, top) = bar_position(region, info.logical_size());
             record_adjust::contains((left, top, BAR_SIZE.0, BAR_SIZE.1), point)
@@ -500,7 +505,7 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
             println!("녹화를 취소했습니다");
             return Ok(());
         }
-        if let Some(window) = app.get_webview_window(CURSOR) {
+        for window in PANELS.iter().filter_map(|l| app.get_webview_window(l)) {
             // 이미 닫히는 중이면 실패해도 된다.
             let _ = window.destroy();
         }
@@ -744,9 +749,9 @@ fn report(app: &AppHandle, settings: &Settings, outcome: &Outcome) {
     }
 }
 
-/// 커서를 고르는 창의 위치. 단추 위에 두고, 자리가 없으면 아래에 둔다.
-fn cursor_position(bar: (f64, f64), screen: (f64, f64)) -> (f64, f64) {
-    let (width, height) = CURSOR_SIZE;
+/// 단추 곁에 여는 창의 위치. 단추 위에 두고, 자리가 없으면 아래에 둔다.
+fn panel_position(bar: (f64, f64), screen: (f64, f64), size: (f64, f64)) -> (f64, f64) {
+    let (width, height) = size;
     let left = (bar.0 + BAR_SIZE.0 - width).clamp(0.0, (screen.0 - width).max(0.0));
     let above = bar.1 - height - GAP;
     let top = if above >= 0.0 {
@@ -760,11 +765,33 @@ fn cursor_position(bar: (f64, f64), screen: (f64, f64)) -> (f64, f64) {
 /// 커서를 고르는 창을 열거나 닫는다. 녹화를 시작하기 전에만 연다.
 #[tauri::command]
 pub async fn record_cursor(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(CURSOR) {
+    let page = "record-cursor.html";
+    toggle_panel(&app, CURSOR, page, "K캡처 커서 선택", CURSOR_SIZE)
+}
+
+/// 녹화할 크기를 고르는 창을 열거나 닫는다. 녹화를 시작하기 전에만 연다.
+#[tauri::command]
+pub async fn record_size(app: AppHandle) -> Result<(), String> {
+    let page = "record-size.html";
+    toggle_panel(&app, SIZE, page, "K캡처 녹화 크기", SIZE_SIZE)
+}
+
+/// `label` 창이 열려 있으면 닫고, 아니면 다른 창을 닫은 뒤 단추 곁에 연다.
+fn toggle_panel(
+    app: &AppHandle,
+    label: &'static str,
+    page: &str,
+    title: &str,
+    size: (f64, f64),
+) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(label) {
         return window.destroy().map_err(|e| e.to_string());
     }
-    if progress(&app).is_none_or(|p| p.phase != Phase::Waiting) {
+    if progress(app).is_none_or(|p| p.phase != Phase::Waiting) {
         return Ok(());
+    }
+    for other in PANELS.iter().filter_map(|l| app.get_webview_window(l)) {
+        other.destroy().map_err(|e| e.to_string())?;
     }
     let bar = app
         .get_webview_window(BAR)
@@ -780,16 +807,16 @@ pub async fn record_cursor(app: AppHandle) -> Result<(), String> {
         .outer_position()
         .map_err(|e| e.to_string())?
         .to_logical::<f64>(scale);
-    let (left, top) = cursor_position(
+    let (left, top) = panel_position(
         (at.x - origin.x, at.y - origin.y),
         (screen.width, screen.height),
+        size,
     );
     let place = LogicalPosition::new(origin.x + left, origin.y + top);
-    let page = WebviewUrl::App("record-cursor.html".into());
-    let window = WebviewWindowBuilder::new(&app, CURSOR, page)
-        .title("K캡처 커서 선택")
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
+        .title(title)
         .position(place.x, place.y)
-        .inner_size(CURSOR_SIZE.0, CURSOR_SIZE.1)
+        .inner_size(size.0, size.1)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -802,8 +829,110 @@ pub async fn record_cursor(app: AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     raise(&window, place, Some(2)).map_err(|e| e.to_string())?;
     // `raise`는 창을 숨긴 채 옮기므로 다시 보이게 한다.
-    overlay_window::swap(&app, Vec::new(), [CURSOR, BAR]);
+    overlay_window::swap(app, Vec::new(), [label, BAR]);
     Ok(())
+}
+
+/// 크기 창에 그릴 값.
+#[derive(Debug, Serialize)]
+pub struct SizeView {
+    /// 녹화할 영역의 가로·세로 픽셀.
+    width: u32,
+    height: u32,
+    /// 저장해 둔 크기.
+    presets: Vec<(u32, u32)>,
+}
+
+/// 왼쪽 위를 지키며 영역을 `width`×`height` 픽셀로 바꾼다. 화면보다 크면 줄이고, 화면 밖으로
+/// 나가면 안으로 옮긴다.
+fn resized(info: &MonitorInfo, rect: Rect, width: u32, height: u32) -> Rect {
+    let w = width.clamp(1, info.width.max(1));
+    let h = height.clamp(1, info.height.max(1));
+    let inside = |at: i32, length: u32, screen: u32| {
+        at.clamp(0, i32::try_from(screen - length).unwrap_or(i32::MAX))
+    };
+    let image = Rect {
+        x: inside(rect.x, w, info.width.max(1)),
+        y: inside(rect.y, h, info.height.max(1)),
+        w,
+        h,
+    };
+    // 손잡이로 고칠 때와 같이 너무 작은 영역은 키운다.
+    let region = region_in_view(info, image);
+    if region.2 < record_adjust::MIN_SIDE || region.3 < record_adjust::MIN_SIDE {
+        record_adjust::image_rect(info, region)
+    } else {
+        image
+    }
+}
+
+/// 크기 창이 처음 그릴 값.
+#[tauri::command(async)]
+pub fn record_size_view(app: AppHandle) -> Result<SizeView, String> {
+    let (rect, _) = selected(&app).map_err(|e| e.to_string())?;
+    let settings = default_config_path()
+        .and_then(|path| Settings::load(&path))
+        .map_err(|e| e.to_string())?;
+    Ok(SizeView {
+        width: rect.w,
+        height: rect.h,
+        presets: select::presets(&settings),
+    })
+}
+
+/// 녹화할 영역의 크기를 바꾸고 테두리와 단추를 따라 옮긴다. 맞춘 크기를 돌려준다.
+#[tauri::command]
+pub fn record_set_size(app: AppHandle, width: u32, height: u32) -> Result<(u32, u32), String> {
+    let info = lock(&app.state::<Recording>().0)
+        .as_ref()
+        .map(|a| (a.monitor, a.rect))
+        .ok_or("녹화 중이 아닙니다")?;
+    let rect = resized(&info.0, info.1, width, height);
+    let region = apply_rect(&app, rect, true)?;
+    app.emit_to(BORDER, "record-region", region)
+        .map_err(|e| e.to_string())?;
+    // 크기 창은 옮겨 간 단추를 따라간다.
+    if let Some(panel) = app.get_webview_window(SIZE) {
+        let screen = info.0.logical_size();
+        let bar = bar_position(region, screen);
+        let (left, top) = panel_position(bar, screen, SIZE_SIZE);
+        let at = LogicalPosition::new(info.0.origin.0 + left, info.0.origin.1 + top);
+        panel.set_position(at).map_err(|e| e.to_string())?;
+    }
+    Ok((rect.w, rect.h))
+}
+
+/// 지금 크기를 프리셋으로 저장하고 목록을 돌려준다.
+#[tauri::command(async)]
+pub fn record_save_preset(width: u32, height: u32) -> Result<Vec<(u32, u32)>, String> {
+    select::add_preset(width, height).map(|settings| select::presets(&settings))
+}
+
+/// 녹화할 영역을 `rect`로 바꾸고 단추를 옮긴 뒤 화면 좌표의 영역을 돌려준다. `done`은 고치기를
+/// 마쳤는지 알린다. 시작을 기다리는 동안에만 바뀐다.
+fn apply_rect(app: &AppHandle, rect: Rect, done: bool) -> Result<Region, String> {
+    let (fitted, info) = {
+        let state = app.state::<Recording>();
+        let mut active = lock(&state.0);
+        let active = active
+            .as_mut()
+            .filter(|a| a.view.progress.phase == Phase::Waiting)
+            .ok_or("지금은 영역을 바꿀 수 없습니다")?;
+        let info = active.monitor;
+        active.rect = rect;
+        active.view.region = region_in_view(&info, rect);
+        if done {
+            // 이미 기다리기를 끝냈으면 받는 쪽이 없어도 된다.
+            let _ = active.messages.send(Message::Adjusted);
+        }
+        (active.view.region, info)
+    };
+    if let Some(bar) = app.get_webview_window(BAR) {
+        let (left, top) = bar_position(fitted, info.logical_size());
+        let at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
+        bar.set_position(at).map_err(|e| e.to_string())?;
+    }
+    Ok(fitted)
 }
 
 /// 테두리가 화면에 그려졌다.
@@ -819,28 +948,11 @@ pub fn record_drawn(recording: State<'_, Recording>) {
 /// 마쳤는지 알린다. 시작을 기다리는 동안에만 바뀐다.
 #[tauri::command]
 pub fn record_region(app: AppHandle, region: Region, done: bool) -> Result<Region, String> {
-    let (fitted, info) = {
-        let state = app.state::<Recording>();
-        let mut active = lock(&state.0);
-        let active = active
-            .as_mut()
-            .filter(|a| a.view.progress.phase == Phase::Waiting)
-            .ok_or("지금은 영역을 바꿀 수 없습니다")?;
-        let info = active.monitor;
-        active.rect = record_adjust::image_rect(&info, region);
-        active.view.region = region_in_view(&info, active.rect);
-        if done {
-            // 이미 기다리기를 끝냈으면 받는 쪽이 없어도 된다.
-            let _ = active.messages.send(Message::Adjusted);
-        }
-        (active.view.region, info)
-    };
-    if let Some(bar) = app.get_webview_window(BAR) {
-        let (left, top) = bar_position(fitted, info.logical_size());
-        let at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
-        bar.set_position(at).map_err(|e| e.to_string())?;
-    }
-    Ok(fitted)
+    let info = lock(&app.state::<Recording>().0)
+        .as_ref()
+        .map(|a| a.monitor)
+        .ok_or("녹화 중이 아닙니다")?;
+    apply_rect(&app, record_adjust::image_rect(&info, region), done)
 }
 
 /// 테두리와 단추가 처음 그릴 값.
@@ -865,8 +977,38 @@ mod tests {
     #[test]
     fn cursor_panel_opens_above_the_bar_or_below() {
         let screen = (1500.0, 900.0);
-        assert_eq!(cursor_position((660.0, 508.0), screen), (560.0, 164.0));
-        assert_eq!(cursor_position((0.0, 100.0), screen), (0.0, 190.0));
+        let at = |bar| panel_position(bar, screen, CURSOR_SIZE);
+        assert_eq!(at((660.0, 508.0)), (560.0, 164.0));
+        assert_eq!(at((0.0, 100.0)), (0.0, 190.0));
+    }
+
+    #[test]
+    fn chosen_size_keeps_the_corner_and_stays_on_screen() {
+        let info = MonitorInfo {
+            id: kcapture_core::MonitorId(1),
+            width: 3000,
+            height: 2000,
+            scale: 2.0,
+            is_primary: true,
+            is_builtin: true,
+            origin: (0.0, 0.0),
+        };
+        let from = Rect {
+            x: 200,
+            y: 100,
+            w: 640,
+            h: 480,
+        };
+        let to = |w, h| {
+            let r = resized(&info, from, w, h);
+            (r.x, r.y, r.w, r.h)
+        };
+        assert_eq!(to(1280, 720), (200, 100, 1280, 720));
+        // 오른쪽·아래로 넘치면 안으로 옮기고, 화면보다 크면 줄인다.
+        assert_eq!(to(2900, 1950), (100, 50, 2900, 1950));
+        assert_eq!(to(9000, 9000), (0, 0, 3000, 2000));
+        // 손잡이로 고칠 수 있는 가장 작은 크기(화면 좌표 40) 아래로는 줄지 않는다.
+        assert_eq!(to(10, 10), (200, 100, 80, 80));
     }
 
     #[test]

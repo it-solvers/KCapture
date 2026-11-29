@@ -83,6 +83,8 @@ region.addEventListener('pointerdown', (down) => {
 });
 
 appWindow.listen('record-progress', (event) => render(event.payload));
+// 크기 창에서 바꾼 영역.
+appWindow.listen('record-region', (event) => place(event.payload));
 invoke('record_view').then((view) => {
   place(view.region);
   render(view.progress);

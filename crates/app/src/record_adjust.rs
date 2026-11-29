@@ -25,7 +25,7 @@ const GRIP: (f64, f64) = (76.0, 22.0);
 const GRIP_ABOVE: f64 = 28.0;
 const GRIP_INSIDE: f64 = 10.0;
 /// 고칠 수 있는 가장 작은 변의 길이.
-const MIN_SIDE: f64 = 40.0;
+pub const MIN_SIDE: f64 = 40.0;
 
 /// `point`가 크기 조절 손잡이나 이동 손잡이 위에 있는지 여부. 위쪽 가운데는 이동 손잡이의
 /// 자리라서 크기 조절 손잡이가 없다.

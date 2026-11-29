@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>K캡처 녹화 크기</title>
+  <link rel="stylesheet" href="record.css">
+</head>
+<body class="panel">
+  <main>
+    <header>녹화할 크기<button id="close" type="button">닫기</button></header>
+    <div class="line">
+      <label>가로<input id="width" inputmode="numeric"></label>
+      <span>×</span>
+      <label>세로<input id="height" inputmode="numeric"></label>
+      <span>픽셀</span>
+    </div>
+    <div class="line">프리셋</div>
+    <div id="presets" class="line"></div>
+    <div class="line"><button id="save" class="dashed" type="button">+ 현재 크기 저장</button></div>
+    <small id="message" role="alert" hidden></small>
+  </main>
+  <script src="record-size.js"></script>
+</body>
+</html>

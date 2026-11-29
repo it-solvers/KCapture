@@ -35,6 +35,7 @@ function render(progress) {
   $('start-icon').toggleAttribute('hidden', counting);
   $('skip-icon').toggleAttribute('hidden', !counting);
   $('cursor').hidden = !waiting;
+  $('size').hidden = !waiting;
   $('cancel').hidden = !(waiting || counting);
   $('dot').hidden = waiting;
   $('time').hidden = waiting;
@@ -49,6 +50,7 @@ function render(progress) {
 
 $('start').addEventListener('click', () => send('start'));
 $('cursor').addEventListener('click', () => invoke('record_cursor').catch(console.error));
+$('size').addEventListener('click', () => invoke('record_size').catch(console.error));
 $('pause').addEventListener('click', () => send('pause'));
 $('stop').addEventListener('click', () => send('stop'));
 $('cancel').addEventListener('click', () => send('stop'));

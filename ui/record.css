@@ -40,6 +40,15 @@ body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", syste
 .panel main { position: fixed; inset: 0; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; background: #1c1e24; border: 1px solid rgba(255, 255, 255, .16); display: flex; flex-direction: column; gap: 8px; }
 .panel header { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; }
 .panel header button { height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .1); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+/* 녹화할 크기 창. 프리셋이 많으면 창 안에서 스크롤한다. */
+.panel main { overflow-y: auto; }
+.panel .line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.panel .line label { display: flex; align-items: center; gap: 6px; }
+.panel input { user-select: text; -webkit-user-select: text; width: 68px; height: 28px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 6px; background: rgba(0, 0, 0, .3); color: #fff; font: inherit; font-size: 13px; text-align: center; }
+.panel .line button { height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .1); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+.panel .line button.on { background: #5e5ce6; }
+.panel .line button.dashed { background: transparent; border: 1px dashed rgba(255, 255, 255, .3); color: #d4d4d8; }
+.panel small { font-size: 11px; color: #fca5a5; }
 /* 화면에 겹쳐 그리는 커서와 클릭 원 */
 .border #cursor { position: fixed; z-index: 2; }
 .border .ripple { position: fixed; z-index: 1; box-sizing: border-box; transform: translate(-50%, -50%); border: 5px solid rgba(239, 68, 68, .95); border-radius: 50%; background: rgba(239, 68, 68, .28); }

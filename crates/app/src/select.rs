@@ -171,7 +171,7 @@ pub struct Init {
     purpose: Purpose,
 }
 
-fn presets(settings: &Settings) -> Vec<(u32, u32)> {
+pub fn presets(settings: &Settings) -> Vec<(u32, u32)> {
     settings
         .presets
         .iter()
@@ -369,6 +369,18 @@ pub fn save_preset(
     width: u32,
     height: u32,
 ) -> Result<Vec<(u32, u32)>, String> {
+    let latest = add_preset(width, height)?;
+    let list = presets(&latest);
+    with_session(&selecting, |s| {
+        let current = s.settings.fixed_size;
+        s.settings = latest;
+        s.settings.fixed_size = current;
+    })?;
+    Ok(list)
+}
+
+/// 크기를 프리셋으로 설정 파일에 더하고, 저장한 설정을 돌려준다.
+pub fn add_preset(width: u32, height: u32) -> Result<Settings, String> {
     let preset = SizePreset { width, height };
     let path = default_config_path().map_err(|e| e.to_string())?;
     // 파일을 다시 읽어 다른 항목의 최신 값을 지킨다.
@@ -377,13 +389,7 @@ pub fn save_preset(
         latest.presets.push(preset);
         latest.save(&path).map_err(|e| e.to_string())?;
     }
-    let list = presets(&latest);
-    with_session(&selecting, |s| {
-        let current = s.settings.fixed_size;
-        s.settings = latest;
-        s.settings.fixed_size = current;
-    })?;
-    Ok(list)
+    Ok(latest)
 }
 
 /// 선택 화면을 닫고 상태를 비운다.
