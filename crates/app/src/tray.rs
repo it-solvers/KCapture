@@ -8,6 +8,7 @@ use anyhow::Context;
 use kcapture_capture::{ScreenCapturer, system_capturer};
 use kcapture_core::CaptureTarget;
 use kcapture_core::settings::{HotkeySettings, Settings, default_config_path};
+use kcapture_platform::Permission;
 use tauri::Manager;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -143,13 +144,42 @@ fn perform(app: &AppHandle, action: Action) {
     let app = app.clone();
     // 화면 수집은 화면 조작 스레드를 막지 않도록 따로 실행한다.
     std::thread::spawn(move || {
+        // 작업이 내부 오류로 멈춰도 다음 캡처를 받을 수 있게 표시를 되돌린다.
+        let _busy = Busy;
+        if !kcapture_platform::is_granted(Permission::ScreenCapture) {
+            ask_screen_permission(&app);
+            return;
+        }
         notify::close_toasts(&app);
         std::thread::sleep(SETTLE);
         if let Err(e) = capture(&app, action) {
             gui::report_error(&app, &format!("{e:#}"));
         }
-        CAPTURING.store(false, Ordering::SeqCst);
     });
+}
+
+/// 살아 있는 동안 캡처 중이며, 버리면 [`CAPTURING`]을 푼다.
+struct Busy;
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        CAPTURING.store(false, Ordering::SeqCst);
+    }
+}
+
+/// 화면 녹화 권한이 없는 이유와 해결 방법을 알리고, 원하면 시스템 설정을 연다.
+fn ask_screen_permission(app: &AppHandle) {
+    let answer = notify::ask(
+        app,
+        "화면 녹화 권한이 필요합니다".to_owned(),
+        "시스템 설정에서 K캡처의 화면 녹화를 허용한 뒤 K캡처를 다시 켜 주세요.".to_owned(),
+        &["설정 열기", "취소"],
+    );
+    if answer.recv().ok().flatten() == Some(0)
+        && let Err(e) = kcapture_platform::open_permission_settings(Permission::ScreenCapture)
+    {
+        notify::show_message(app, "시스템 설정을 열지 못했습니다", &e.to_string());
+    }
 }
 
 fn capture(app: &AppHandle, action: Action) -> anyhow::Result<()> {

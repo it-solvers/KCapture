@@ -3,6 +3,7 @@
 //! "다음 쪽"을 누르면 K캡처가 정해진 만큼 대신 스크롤한 뒤 이어 붙인다. 결과가 들쭉날쭉해지지
 //! 않도록, 사용자가 직접 스크롤한 화면은 붙이지 않는다.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -207,11 +208,15 @@ pub fn start(
             overlay_window::swap(&app, selectors.clone(), [BORDER, BAR]);
         }
         select::close_windows(&app, &selectors);
-        let result = opened.and_then(|()| {
-            thread::sleep(CLOSE_WAIT);
-            register_keys(&app);
-            record(&app, &info, rect, &options, view, &receiver)
-        });
+        // 내부 오류로 멈춰도 창과 단축키를 치워야 다른 프로그램이 키를 다시 받는다.
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            opened.and_then(|()| {
+                thread::sleep(CLOSE_WAIT);
+                register_keys(&app);
+                record(&app, &info, rect, &options, view, &receiver)
+            })
+        }))
+        .unwrap_or_else(|_| Err(anyhow::anyhow!("스크롤 캡처 중 내부 오류가 생겼습니다")));
         close(&app);
         match result {
             Ok(()) => gui::quit_if_once(&app, 0),

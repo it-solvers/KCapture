@@ -1,5 +1,6 @@
 //! 영상 녹화 화면(F7): 시작 대기, 영역 바깥의 빨간 테두리, 작은 조작 단추, 커서 선택.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
@@ -283,7 +284,15 @@ pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, selectors: Vec<Stri
             overlay_window::swap(&app, selectors.clone(), [BORDER, BAR]);
         }
         select::close_windows(&app, &selectors);
-        let result = opened.and_then(|()| record(&app, &info, &receiver));
+        // 내부 오류로 멈춰도 녹화 화면과 상태를 치워야 다시 녹화할 수 있다.
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            opened.and_then(|()| record(&app, &info, &receiver))
+        }))
+        .unwrap_or_else(|_| {
+            Err(anyhow::anyhow!(
+                "녹화 중 내부 오류가 생겼습니다. 남은 임시 파일은 다음에 켤 때 복구할 수 있습니다"
+            ))
+        });
         let quit = close(&app);
         if let Err(e) = &result {
             gui::report_error(&app, &format!("{e:#}"));

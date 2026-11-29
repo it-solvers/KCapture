@@ -32,11 +32,14 @@ pub fn quit_if_once(app: &AppHandle, code: i32) {
 
 /// 오류를 알린다. 메뉴 막대 앱은 안내 창을 띄우고, `select` 명령은 출력 후 끝낸다.
 pub fn report_error(app: &AppHandle, message: &str) {
-    eprintln!("{message}");
+    eprintln!(
+        "{} {message}",
+        chrono::Local::now().format("%Y-%m-%d %H:%M:%S")
+    );
     if app.try_state::<Running>().is_some_and(|r| r.once) {
         app.exit(1);
     } else {
-        notify::show_message(app, "K캡처를 실행할 수 없습니다", message);
+        notify::show_message(app, "작업을 마치지 못했습니다", message);
     }
 }
 
@@ -74,9 +77,28 @@ fn on_window_event(window: &Window, event: &WindowEvent) {
     }
 }
 
+/// Finder에서 켠 앱의 오류 글을 파일에 남기고, 언제 어느 버전을 켰는지 적는다.
+fn keep_log() {
+    let Some(path) = kcapture_platform::log_path() else {
+        return;
+    };
+    match kcapture_platform::keep_errors_in(&path) {
+        Ok(true) => eprintln!(
+            "== {} K캡처 {} 시작",
+            chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+            env!("CARGO_PKG_VERSION")
+        ),
+        Ok(false) => {}
+        Err(e) => eprintln!("오류 기록 파일을 열지 못했습니다: {e}"),
+    }
+}
+
 /// 앱을 실행한다.
 pub fn run(mode: Mode) -> anyhow::Result<()> {
     let once = !matches!(mode, Mode::Tray);
+    if !once {
+        keep_log();
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())

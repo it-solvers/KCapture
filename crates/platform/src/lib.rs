@@ -2,6 +2,7 @@
 
 mod clipboard;
 mod cursor;
+mod log;
 mod open;
 mod overlay;
 mod permissions;
@@ -13,6 +14,7 @@ mod trash;
 
 pub use clipboard::{ClipboardError, copy_image};
 pub use cursor::{CursorImage, button_down, click_count, cursor_image, set_cursor_hidden};
+pub use log::{keep_errors_in, log_path};
 pub use open::{OpenError, open_file, reveal_file};
 pub use overlay::{place_below_menu_bar, raise_above_menu_bar, set_window_alpha};
 pub use permissions::{Permission, is_granted, open_permission_settings};
