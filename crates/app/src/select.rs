@@ -229,7 +229,7 @@ pub fn ready(window: WebviewWindow, selecting: State<'_, Selecting>) -> Result<(
         window.show()?;
         window.set_simple_fullscreen(true)?;
         if number_of(window.label()) == Some(1) {
-            window.set_focus()?;
+            take_keys(&window)?;
         }
         Ok(())
     };
@@ -253,7 +253,15 @@ pub fn fail(app: AppHandle, message: String) {
 
 #[tauri::command]
 pub fn focus(window: WebviewWindow) -> Result<(), String> {
-    window.set_focus().map_err(|e| e.to_string())
+    take_keys(&window).map_err(|e| e.to_string())
+}
+
+/// 창과 그 안의 웹 화면이 키 입력을 받게 한다. 창만 앞으로 가져오면 웹 화면은 한 번 누르기
+/// 전까지 Esc·Space를 받지 못한다.
+fn take_keys(window: &WebviewWindow) -> tauri::Result<()> {
+    window.set_focus()?;
+    let webview: &tauri::Webview = window.as_ref();
+    webview.set_focus()
 }
 
 /// 마우스 동작. `phase`는 `start`, `drag`, `end`, `hover`, `click`이다.
