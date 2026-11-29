@@ -1,0 +1,773 @@
+//! 윈도우에서만 도는 시험 항목들.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use global_hotkey::GlobalHotKeyManager;
+use global_hotkey::hotkey::{Code, HotKey, Modifiers};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Gdi::{CreateSolidBrush, InvalidateRect};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Power::{
+    ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+};
+use windows::Win32::System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy};
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_MOUSE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN,
+    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput, VK_LBUTTON,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, HWND_TOPMOST, MSG, PM_REMOVE,
+    PeekMessageW, RegisterClassW, SW_SHOW, SWP_NOMOVE, SWP_NOSIZE, SetCursorPos,
+    SetForegroundWindow, SetWindowDisplayAffinity, SetWindowPos, ShowWindow, TranslateMessage,
+    WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_MOUSEWHEEL, WNDCLASSW, WS_EX_TOPMOST, WS_POPUP,
+    WS_VISIBLE,
+};
+use windows::core::{PCWSTR, w};
+use windows_capture::capture::{Context, GraphicsCaptureApiHandler};
+use windows_capture::frame::Frame;
+use windows_capture::graphics_capture_api::InternalCaptureControl;
+use windows_capture::monitor::Monitor;
+use windows_capture::settings::{
+    ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
+    MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings,
+};
+
+use crate::tone;
+
+type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+/// 시험 창의 위치와 크기(화면 픽셀).
+const WINDOW: (i32, i32, i32, i32) = (100, 100, 600, 400);
+static WHEEL: AtomicI32 = AtomicI32::new(0);
+
+struct Report {
+    folder: PathBuf,
+    lines: Vec<String>,
+}
+
+impl Report {
+    fn add(&mut self, name: &str, result: Res<(bool, String)>) {
+        let line = match result {
+            Ok((true, note)) => format!("[성공] {name}: {note}"),
+            Ok((false, note)) => format!("[실패] {name}: {note}"),
+            Err(e) => format!("[오류] {name}: {e}"),
+        };
+        println!("{line}");
+        self.lines.push(line);
+        // 도중에 멈춰도 그때까지의 결과가 남게 항목마다 다시 쓴다.
+        let text = format!("\u{feff}{}\r\n", self.lines.join("\r\n"));
+        if let Err(e) = std::fs::write(self.folder.join("report.txt"), text) {
+            eprintln!("결과를 쓰지 못했습니다: {e}");
+        }
+    }
+
+    /// 항목 하나를 시험한다. 패닉이 나도 다음 항목을 이어 간다.
+    fn run(&mut self, name: &str, test: impl FnOnce(&Path) -> Res<(bool, String)>) {
+        println!("... {name}");
+        let folder = self.folder.clone();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| test(&folder)))
+            .unwrap_or_else(|_| Err("시험 중 패닉".into()));
+        self.add(name, result);
+    }
+}
+
+/// 시험 항목을 모두 실행한다.
+pub fn run() {
+    // SAFETY: 프로그램 시작 때 한 번 배율 인식 방식을 정한다.
+    let dpi = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    let folder = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_default()
+        .join("w0-results");
+    if let Err(e) = std::fs::create_dir_all(&folder) {
+        eprintln!("결과 폴더를 만들지 못했습니다: {e}");
+        wait_enter();
+        return;
+    }
+    println!("K캡처 윈도우 기술 검증(W0). 약 1분 걸립니다. 끝날 때까지 마우스를 만지지 마세요.");
+    println!("시험음이 5초쯤 들립니다.\n");
+    let mut report = Report {
+        folder,
+        lines: Vec::new(),
+    };
+    report.run("배율 인식 설정", |_| {
+        Ok((dpi.is_ok(), format!("{dpi:?}")))
+    });
+    report.run("운영체제", |_| command("cmd", &["/c", "ver"]));
+    report.run("프로세서", |_| {
+        Ok((
+            true,
+            format!(
+                "{} (프로그램 {})",
+                std::env::var("PROCESSOR_IDENTIFIER").unwrap_or_default(),
+                std::env::consts::ARCH
+            ),
+        ))
+    });
+    report.run("WebView2(화면을 그리는 부품)", |_| webview2());
+    report.run("모니터 목록", |_| monitors());
+    report.run("스크린샷(xcap)", screenshot);
+    let window = TestWindow::open();
+    report.run("영상 5초(Graphics Capture)", |f| video(f, &window));
+    report.run("내 창을 캡처에서 빼기", |f| exclusion(f, &window));
+    report.run("영상에서 커서 빼기·넣기", cursor);
+    report.run("마우스 휠 입력 보내기", |_| wheel(&window));
+    report.run("클릭 감지", |_| click());
+    report.run("종료 멈추기 등록", |_| shutdown_block(&window));
+    drop(window);
+    report.run("전역 단축키 등록", |_| hotkeys());
+    report.run("잠자기 막기", |_| keep_awake());
+    report.run("컴퓨터 소리 녹음(루프백)", loopback);
+    report.run("마이크 3초", microphone);
+    println!("\n끝났습니다. 결과: {}", report.folder.display());
+    wait_enter();
+}
+
+fn wait_enter() {
+    println!("Enter 키를 누르면 닫힙니다.");
+    let mut line = String::new();
+    // 입력을 읽지 못하면 바로 닫는다.
+    let _ = std::io::stdin().read_line(&mut line);
+}
+
+fn command(program: &str, args: &[&str]) -> Res<(bool, String)> {
+    let out = std::process::Command::new(program).args(args).output()?;
+    let text: String = String::from_utf8_lossy(&out.stdout)
+        .chars()
+        .filter(|c| c.is_ascii())
+        .collect();
+    Ok((
+        out.status.success(),
+        text.split_whitespace().collect::<Vec<_>>().join(" "),
+    ))
+}
+
+fn webview2() -> Res<(bool, String)> {
+    let id = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+    for key in [
+        format!(r"HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{id}"),
+        format!(r"HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{id}"),
+        format!(r"HKCU\Software\Microsoft\EdgeUpdate\Clients\{id}"),
+    ] {
+        if let Ok((true, text)) = command("reg", &["query", &key, "/v", "pv"]) {
+            return Ok((true, text));
+        }
+    }
+    Ok((false, "설치 정보를 찾지 못함".into()))
+}
+
+fn monitors() -> Res<(bool, String)> {
+    let list = xcap::Monitor::all()?;
+    let mut notes = Vec::new();
+    for m in &list {
+        notes.push(format!(
+            "{}x{} 배율 {} 위치 ({},{}){}",
+            m.width()?,
+            m.height()?,
+            m.scale_factor()?,
+            m.x()?,
+            m.y()?,
+            if m.is_primary()? { " 주" } else { "" }
+        ));
+    }
+    Ok((!list.is_empty(), notes.join(" / ")))
+}
+
+fn primary() -> Res<xcap::Monitor> {
+    xcap::Monitor::all()?
+        .into_iter()
+        .find(|m| m.is_primary().unwrap_or(false))
+        .ok_or_else(|| "주 모니터 없음".into())
+}
+
+fn screenshot(folder: &Path) -> Res<(bool, String)> {
+    let monitor = primary()?;
+    let start = Instant::now();
+    let image = monitor.capture_image()?;
+    let ms = start.elapsed().as_millis();
+    image.save(folder.join("shot.png"))?;
+    let same = (image.width(), image.height()) == (monitor.width()?, monitor.height()?);
+    Ok((
+        same,
+        format!(
+            "{}x{}, {ms}ms, 모니터 크기와 {}",
+            image.width(),
+            image.height(),
+            if same { "같음" } else { "다름" }
+        ),
+    ))
+}
+
+// ---------- 시험 창 ----------
+
+/// 자홍색 창. 별도 스레드가 창의 메시지를 처리하고, 켜 두면 색을 계속 바꾼다.
+struct TestWindow {
+    handle: isize,
+    animate: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+}
+
+unsafe extern "system" fn window_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if message == WM_MOUSEWHEEL {
+        WHEEL.fetch_add(i32::from((wparam.0 >> 16) as u16 as i16), Ordering::SeqCst);
+    }
+    // SAFETY: 받은 값을 그대로 기본 처리에 넘긴다.
+    unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+}
+
+fn create_window(class: PCWSTR, color: u32) -> Res<HWND> {
+    // SAFETY: 창 종류를 등록하고 같은 스레드에서 창을 만든다.
+    unsafe {
+        let instance = GetModuleHandleW(None)?;
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(window_proc),
+            hInstance: instance.into(),
+            lpszClassName: class,
+            hbrBackground: CreateSolidBrush(COLORREF(color)),
+            ..Default::default()
+        };
+        RegisterClassW(&wc);
+        let (x, y, width, height) = WINDOW;
+        let hwnd = CreateWindowExW(
+            WS_EX_TOPMOST,
+            class,
+            w!("K캡처 시험 창"),
+            WS_POPUP | WS_VISIBLE,
+            x,
+            y,
+            width,
+            height,
+            None,
+            None,
+            Some(instance.into()),
+            None,
+        )?;
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        SetWindowPos(
+            hwnd,
+            Some(HWND_TOPMOST),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE,
+        )?;
+        let _ = SetForegroundWindow(hwnd);
+        Ok(hwnd)
+    }
+}
+
+fn pump() {
+    let mut message = MSG::default();
+    // SAFETY: 이 스레드의 메시지를 꺼내 처리한다.
+    unsafe {
+        while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+            let _ = TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+}
+
+impl TestWindow {
+    fn open() -> Option<Self> {
+        let (sender, receiver) = mpsc::channel();
+        let animate = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (moving, done) = (Arc::clone(&animate), Arc::clone(&stop));
+        thread::spawn(move || {
+            let Ok(hwnd) = create_window(w!("KCaptureProbe"), 0x00FF_00FF) else {
+                return;
+            };
+            if sender.send(hwnd.0 as isize).is_err() {
+                return;
+            }
+            let mut step = 0u32;
+            while !done.load(Ordering::SeqCst) {
+                pump();
+                if moving.load(Ordering::SeqCst) {
+                    step += 1;
+                    // SAFETY: 같은 스레드가 만든 창을 다시 그린다.
+                    unsafe {
+                        let dc = windows::Win32::Graphics::Gdi::GetDC(Some(hwnd));
+                        let brush = CreateSolidBrush(COLORREF((step * 4 % 256) | 0x00FF_0000));
+                        let area = windows::Win32::Foundation::RECT {
+                            left: 0,
+                            top: 0,
+                            right: WINDOW.2,
+                            bottom: WINDOW.3,
+                        };
+                        windows::Win32::Graphics::Gdi::FillRect(dc, &area, brush);
+                        let _ = windows::Win32::Graphics::Gdi::DeleteObject(brush.into());
+                        windows::Win32::Graphics::Gdi::ReleaseDC(Some(hwnd), dc);
+                    }
+                }
+                thread::sleep(Duration::from_millis(33));
+            }
+        });
+        let handle = receiver.recv_timeout(Duration::from_secs(5)).ok()?;
+        thread::sleep(Duration::from_millis(800));
+        Some(Self {
+            handle,
+            animate,
+            stop,
+        })
+    }
+
+    fn hwnd(&self) -> HWND {
+        HWND(self.handle as *mut _)
+    }
+}
+
+impl Drop for TestWindow {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
+fn need(window: &Option<TestWindow>) -> Res<&TestWindow> {
+    window
+        .as_ref()
+        .ok_or_else(|| "시험 창을 만들지 못함".into())
+}
+
+// ---------- Graphics Capture ----------
+
+#[derive(Default)]
+struct Grabbed {
+    frames: u32,
+    first: Option<(u32, u32, Vec<u8>)>,
+}
+
+struct Grabber {
+    shared: Arc<Mutex<Grabbed>>,
+    start: Instant,
+    length: Duration,
+}
+
+impl GraphicsCaptureApiHandler for Grabber {
+    type Flags = (Arc<Mutex<Grabbed>>, Duration);
+    type Error = Box<dyn std::error::Error + Send + Sync>;
+
+    fn new(context: Context<Self::Flags>) -> Result<Self, Self::Error> {
+        Ok(Self {
+            shared: context.flags.0,
+            start: Instant::now(),
+            length: context.flags.1,
+        })
+    }
+
+    fn on_frame_arrived(
+        &mut self,
+        frame: &mut Frame,
+        control: InternalCaptureControl,
+    ) -> Result<(), Self::Error> {
+        let (width, height) = (frame.width(), frame.height());
+        let mut shared = self.shared.lock().map_err(|_| "잠금 실패")?;
+        shared.frames += 1;
+        if shared.first.is_none() {
+            let buffer = frame.buffer()?;
+            let mut packed = Vec::new();
+            let data = buffer.as_nopadding_buffer(&mut packed).to_vec();
+            shared.first = Some((width, height, data));
+        }
+        if self.start.elapsed() >= self.length {
+            control.stop();
+        }
+        Ok(())
+    }
+}
+
+/// `length` 동안 주 모니터를 받는다. 화면이 바뀌지 않으면 장면이 오지 않을 수 있어 시간도 따로 잰다.
+fn grab(length: Duration, cursor: CursorCaptureSettings) -> Res<Grabbed> {
+    let shared = Arc::new(Mutex::new(Grabbed::default()));
+    let settings = Settings::new(
+        Monitor::primary()?,
+        cursor,
+        DrawBorderSettings::Default,
+        SecondaryWindowSettings::Default,
+        MinimumUpdateIntervalSettings::Default,
+        DirtyRegionSettings::Default,
+        ColorFormat::Rgba8,
+        (Arc::clone(&shared), length),
+    );
+    let control = Grabber::start_free_threaded(settings)?;
+    let end = Instant::now() + length + Duration::from_secs(2);
+    while !control.is_finished() && Instant::now() < end {
+        thread::sleep(Duration::from_millis(50));
+    }
+    control.stop()?;
+    let mut lock = shared.lock().map_err(|_| "잠금 실패")?;
+    Ok(std::mem::take(&mut *lock))
+}
+
+fn save_rgba(path: &Path, image: &(u32, u32, Vec<u8>)) -> Res<()> {
+    let picture = xcap::image::RgbaImage::from_raw(image.0, image.1, image.2.clone())
+        .ok_or("그림 크기가 맞지 않음")?;
+    picture.save(path)?;
+    Ok(())
+}
+
+fn video(folder: &Path, window: &Option<TestWindow>) -> Res<(bool, String)> {
+    let window = need(window)?;
+    window.animate.store(true, Ordering::SeqCst);
+    let start = Instant::now();
+    let grabbed = grab(Duration::from_secs(5), CursorCaptureSettings::Default);
+    window.animate.store(false, Ordering::SeqCst);
+    // SAFETY: 살아 있는 시험 창을 다시 칠하게 한다.
+    unsafe {
+        let _ = InvalidateRect(Some(window.hwnd()), None, true);
+    }
+    thread::sleep(Duration::from_millis(500));
+    let grabbed = grabbed?;
+    let seconds = start.elapsed().as_secs_f64();
+    let first = grabbed.first.as_ref().ok_or("장면이 오지 않음")?;
+    save_rgba(&folder.join("video-first.png"), first)?;
+    Ok((
+        grabbed.frames >= 60,
+        format!(
+            "{}x{}, {}장 / {seconds:.1}초",
+            first.0, first.1, grabbed.frames
+        ),
+    ))
+}
+
+/// 시험 창 안쪽에서 자홍색 픽셀의 비율. `rgba`는 화면 전체다.
+fn magenta(width: u32, rgba: &[u8]) -> f64 {
+    let (x, y, w, h) = WINDOW;
+    let (mut hit, mut all) = (0u32, 0u32);
+    for row in (y + 4)..(y + h - 4) {
+        for column in (x + 4)..(x + w - 4) {
+            let at = (row as usize * width as usize + column as usize) * 4;
+            if let Some(p) = rgba.get(at..at + 3) {
+                all += 1;
+                hit += u32::from(p[0] > 240 && p[1] < 15 && p[2] > 240);
+            }
+        }
+    }
+    f64::from(hit) / f64::from(all.max(1))
+}
+
+fn exclusion(folder: &Path, window: &Option<TestWindow>) -> Res<(bool, String)> {
+    let window = need(window)?;
+    let mut notes = Vec::new();
+    let mut shares = Vec::new();
+    for (label, affinity) in [("보통", WDA_NONE), ("제외", WDA_EXCLUDEFROMCAPTURE)] {
+        // SAFETY: 이 프로그램이 만든 창의 표시 속성을 바꾼다.
+        let set = unsafe { SetWindowDisplayAffinity(window.hwnd(), affinity) };
+        // SAFETY: 살아 있는 시험 창을 다시 칠하게 한다.
+        unsafe {
+            let _ = InvalidateRect(Some(window.hwnd()), None, true);
+        }
+        thread::sleep(Duration::from_millis(700));
+        let shot = primary()?.capture_image()?;
+        let a = magenta(shot.width(), shot.as_raw());
+        shot.save(folder.join(format!("exclude-xcap-{label}.png")))?;
+        window.animate.store(false, Ordering::SeqCst);
+        let grabbed = grab(Duration::from_millis(1500), CursorCaptureSettings::Default)?;
+        let b = match &grabbed.first {
+            Some(f) => {
+                save_rgba(&folder.join(format!("exclude-wgc-{label}.png")), f)?;
+                magenta(f.0, &f.2)
+            }
+            None => -1.0,
+        };
+        notes.push(format!(
+            "{label}(설정 {}): xcap {:.0}%, Graphics Capture {:.0}%",
+            if set.is_ok() { "됨" } else { "안 됨" },
+            a * 100.0,
+            b * 100.0
+        ));
+        shares.push((a, b));
+    }
+    // SAFETY: 이 프로그램이 만든 창의 표시 속성을 되돌린다.
+    unsafe {
+        let _ = SetWindowDisplayAffinity(window.hwnd(), WDA_NONE);
+    }
+    let ok = shares[0].0 > 0.9 && shares[1].0 < 0.05 && (0.0..0.05).contains(&shares[1].1);
+    Ok((ok, format!("창이 보이는 비율 — {}", notes.join("; "))))
+}
+
+fn cursor(folder: &Path) -> Res<(bool, String)> {
+    let (x, y) = (WINDOW.0 + 200, WINDOW.1 + 150);
+    // SAFETY: 커서를 시험 창 안으로 옮긴다.
+    unsafe { SetCursorPos(x, y)? };
+    thread::sleep(Duration::from_millis(500));
+    let mut grabbed = Vec::new();
+    for (label, setting) in [
+        ("with", CursorCaptureSettings::WithCursor),
+        ("without", CursorCaptureSettings::WithoutCursor),
+    ] {
+        let mover = thread::spawn(move || {
+            for i in 0..20 {
+                // SAFETY: 장면이 오도록 커서를 조금씩 움직인다.
+                unsafe {
+                    let _ = SetCursorPos(x + i % 2, y);
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            // SAFETY: 비교할 수 있게 같은 자리에 둔다.
+            unsafe {
+                let _ = SetCursorPos(x, y);
+            }
+        });
+        let result = grab(Duration::from_millis(800), setting);
+        let _ = mover.join();
+        let first = result?.first.ok_or("장면이 오지 않음")?;
+        save_rgba(&folder.join(format!("cursor-{label}.png")), &first)?;
+        grabbed.push(first);
+    }
+    let (a, b) = (&grabbed[0], &grabbed[1]);
+    let mut different = 0;
+    for row in y - 5..y + 40 {
+        for column in x - 5..x + 40 {
+            let at = (row as usize * a.0 as usize + column as usize) * 4;
+            if a.2.get(at..at + 3) != b.2.get(at..at + 3) {
+                different += 1;
+            }
+        }
+    }
+    Ok((
+        different > 30,
+        format!("커서 자리에서 두 그림이 다른 픽셀 {different}개"),
+    ))
+}
+
+fn mouse(flags: MOUSE_EVENT_FLAGS, data: i32) -> u32 {
+    let input = INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                mouseData: data as u32,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    // SAFETY: 값이 채워진 입력 하나를 보낸다.
+    unsafe { SendInput(&[input], size_of::<INPUT>() as i32) }
+}
+
+fn wheel(window: &Option<TestWindow>) -> Res<(bool, String)> {
+    let window = need(window)?;
+    // SAFETY: 커서를 시험 창 위로 옮기고 창을 앞으로 가져온다.
+    unsafe {
+        SetCursorPos(WINDOW.0 + 300, WINDOW.1 + 200)?;
+        let _ = SetForegroundWindow(window.hwnd());
+    }
+    thread::sleep(Duration::from_millis(500));
+    WHEEL.store(0, Ordering::SeqCst);
+    for _ in 0..5 {
+        mouse(MOUSEEVENTF_WHEEL, -120);
+        thread::sleep(Duration::from_millis(100));
+    }
+    thread::sleep(Duration::from_millis(500));
+    let got = WHEEL.load(Ordering::SeqCst);
+    Ok((got == -600, format!("보낸 값 -600, 창이 받은 값 {got}")))
+}
+
+fn click() -> Res<(bool, String)> {
+    let mut seen = 0;
+    for _ in 0..3 {
+        mouse(MOUSEEVENTF_LEFTDOWN, 0);
+        thread::sleep(Duration::from_millis(60));
+        // SAFETY: 값만 읽는다.
+        let down = unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } < 0;
+        mouse(MOUSEEVENTF_LEFTUP, 0);
+        thread::sleep(Duration::from_millis(150));
+        seen += i32::from(down);
+    }
+    let mut at = POINT::default();
+    // SAFETY: 커서 위치를 받아 온다.
+    unsafe { GetCursorPos(&mut at)? };
+    Ok((
+        seen == 3,
+        format!("눌림 확인 {seen}/3, 커서 위치 ({},{})", at.x, at.y),
+    ))
+}
+
+fn shutdown_block(window: &Option<TestWindow>) -> Res<(bool, String)> {
+    let window = need(window)?;
+    // 다른 스레드가 만든 창에는 등록할 수 없어, 시험용 창을 이 스레드에서 만든다.
+    let hwnd = create_window(w!("KCaptureProbeShutdown"), 0)?;
+    // SAFETY: 이 스레드가 만든 창에 이유를 등록하고 지운다.
+    let made = unsafe { ShutdownBlockReasonCreate(hwnd, w!("녹화 중입니다")) };
+    // SAFETY: 위에서 등록한 것을 지우고 창을 없앤다.
+    unsafe {
+        let _ = ShutdownBlockReasonDestroy(hwnd);
+        let _ = windows::Win32::UI::WindowsAndMessaging::DestroyWindow(hwnd);
+    }
+    pump();
+    let _ = window;
+    Ok((
+        made.is_ok(),
+        "등록만 시험함. 실제 종료 때의 동작은 따로 확인".into(),
+    ))
+}
+
+fn hotkeys() -> Res<(bool, String)> {
+    let manager = GlobalHotKeyManager::new()?;
+    let codes = [
+        Code::Digit1,
+        Code::Digit2,
+        Code::Digit3,
+        Code::Digit4,
+        Code::Digit5,
+        Code::Digit6,
+        Code::KeyL,
+    ];
+    let mut failed = Vec::new();
+    for code in codes {
+        let key = HotKey::new(Some(Modifiers::ALT | Modifiers::SHIFT), code);
+        match manager.register(key) {
+            Ok(()) => manager.unregister(key)?,
+            Err(e) => failed.push(format!("{code:?}: {e}")),
+        }
+    }
+    Ok((
+        failed.is_empty(),
+        if failed.is_empty() {
+            "Alt+Shift+1~6, L 모두 등록됨".into()
+        } else {
+            failed.join(", ")
+        },
+    ))
+}
+
+fn keep_awake() -> Res<(bool, String)> {
+    // SAFETY: 이 스레드의 전원 요청을 설정하고 되돌린다.
+    let before = unsafe {
+        SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)
+    };
+    // SAFETY: 위와 같다.
+    unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+    Ok((before.0 != 0, "요청이 받아들여짐".into()))
+}
+
+// ---------- 소리 ----------
+
+/// 장치에서 `seconds`초 동안 받은 첫 채널의 소리.
+fn record(
+    device: &cpal::Device,
+    config: &cpal::SupportedStreamConfig,
+    seconds: u64,
+) -> Res<Vec<f32>> {
+    let samples = Arc::new(Mutex::new(Vec::new()));
+    let channels = usize::from(config.channels()).max(1);
+    let shared = Arc::clone(&samples);
+    let fail = |e| eprintln!("소리 오류: {e}");
+    let stream_config: cpal::StreamConfig = config.clone().into();
+    let stream = match config.sample_format() {
+        cpal::SampleFormat::F32 => device.build_input_stream(
+            &stream_config,
+            move |data: &[f32], _: &_| {
+                if let Ok(mut s) = shared.lock() {
+                    s.extend(data.iter().step_by(channels));
+                }
+            },
+            fail,
+            None,
+        )?,
+        cpal::SampleFormat::I16 => device.build_input_stream(
+            &stream_config,
+            move |data: &[i16], _: &_| {
+                if let Ok(mut s) = shared.lock() {
+                    s.extend(
+                        data.iter()
+                            .step_by(channels)
+                            .map(|&v| f32::from(v) / 32768.0),
+                    );
+                }
+            },
+            fail,
+            None,
+        )?,
+        other => return Err(format!("다루지 않는 소리 형식: {other:?}").into()),
+    };
+    stream.play()?;
+    thread::sleep(Duration::from_secs(seconds));
+    drop(stream);
+    let result = samples.lock().map_err(|_| "잠금 실패")?.clone();
+    Ok(result)
+}
+
+fn loopback(folder: &Path) -> Res<(bool, String)> {
+    const TONE: f64 = 997.0;
+    let host = cpal::default_host();
+    let device = host.default_output_device().ok_or("출력 장치 없음")?;
+    let config = device.default_output_config()?;
+    if config.sample_format() != cpal::SampleFormat::F32 {
+        return Err(format!(
+            "출력 형식이 {:?}라 시험음을 낼 수 없음",
+            config.sample_format()
+        )
+        .into());
+    }
+    let rate = config.sample_rate().0;
+    let channels = usize::from(config.channels()).max(1);
+    let mut phase = 0u64;
+    let player = device.build_output_stream(
+        &config.clone().into(),
+        move |out: &mut [f32], _: &_| {
+            for frame in out.chunks_mut(channels) {
+                let value = (std::f64::consts::TAU * TONE * phase as f64 / f64::from(rate)).sin()
+                    as f32
+                    * 0.15;
+                frame.fill(value);
+                phase += 1;
+            }
+        },
+        |e| eprintln!("소리 오류: {e}"),
+        None,
+    )?;
+    player.play()?;
+    thread::sleep(Duration::from_millis(500));
+    // 출력 장치에서 입력 흐름을 열면 윈도우의 루프백(나가는 소리를 되받기)이 된다.
+    let samples = record(&device, &config, 5);
+    drop(player);
+    let samples = samples?;
+    tone::save_wav(&folder.join("loopback.wav"), &samples, rate)?;
+    let seconds = samples.len() as f64 / f64::from(rate);
+    let share = tone::coverage(&samples, f64::from(rate), TONE);
+    Ok((
+        seconds > 4.5 && share > 0.8,
+        format!(
+            "{}, {rate}Hz {channels}채널, 길이 {seconds:.2}초, 시험음이 담긴 비율 {:.0}%, RMS {:.4}",
+            device.name()?,
+            share * 100.0,
+            tone::rms(&samples)
+        ),
+    ))
+}
+
+fn microphone(folder: &Path) -> Res<(bool, String)> {
+    let host = cpal::default_host();
+    let device = host.default_input_device().ok_or("마이크 장치 없음")?;
+    let config = device.default_input_config()?;
+    let rate = config.sample_rate().0;
+    let samples = record(&device, &config, 3)?;
+    tone::save_wav(&folder.join("mic.wav"), &samples, rate)?;
+    let seconds = samples.len() as f64 / f64::from(rate);
+    Ok((
+        seconds > 2.5,
+        format!(
+            "{}, {rate}Hz, 길이 {seconds:.2}초, RMS {:.5}",
+            device.name()?,
+            tone::rms(&samples)
+        ),
+    ))
+}

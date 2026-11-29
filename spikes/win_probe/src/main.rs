@@ -1,0 +1,18 @@
+//! W0 윈도우 기술 검증: 한 번 실행하면 항목을 차례로 시험하고 실행 파일 옆의
+//! `w0-results` 폴더에 결과표(report.txt)와 그림, 소리를 남긴다. 네트워크는 쓰지 않는다.
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
+
+mod tone;
+
+#[cfg(windows)]
+mod probe;
+
+#[cfg(windows)]
+fn main() {
+    probe::run();
+}
+
+#[cfg(not(windows))]
+fn main() {
+    eprintln!("윈도우에서 실행하는 시험 프로그램입니다");
+}
