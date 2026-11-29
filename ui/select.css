@@ -11,7 +11,13 @@ button:disabled { cursor: default; opacity: .4; }
 #rect { position: absolute; outline: 2px solid #4c8dff; box-shadow: 0 0 0 100000px rgba(10, 12, 18, .55); cursor: move; }
 #stage.fixed, #stage.fixed #rect { cursor: pointer; }
 #stage.fixed.locked #rect { cursor: move; }
-#stage.fixed:not(.locked) .handle { display: none; }
+#stage.fixed:not(.locked) .handle, #stage.fixed:not(.locked) .edge { display: none; }
+/* 변은 어느 곳을 잡아도 크기가 바뀐다. 손잡이가 위에 놓인다. */
+.edge { position: absolute; }
+.edge[data-kind="n"], .edge[data-kind="s"] { left: 0; right: 0; height: 16px; cursor: ns-resize; }
+.edge[data-kind="w"], .edge[data-kind="e"] { top: 0; bottom: 0; width: 16px; cursor: ew-resize; }
+.edge[data-kind="n"] { top: -8px; } .edge[data-kind="s"] { bottom: -8px; }
+.edge[data-kind="w"] { left: -8px; } .edge[data-kind="e"] { right: -8px; }
 .handle { position: absolute; width: 10px; height: 10px; margin: -6px 0 0 -6px; background: #fff; border: 2px solid #4c8dff; box-sizing: border-box; }
 .handle[data-kind="nw"] { left: 0; top: 0; cursor: nwse-resize; }
 .handle[data-kind="n"] { left: 50%; top: 0; cursor: ns-resize; }

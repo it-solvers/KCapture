@@ -14,13 +14,20 @@ body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", syste
 .border #sweep { fill: none; stroke: rgba(255, 255, 255, .7); stroke-width: 10; stroke-linecap: round; stroke-dasharray: 552.92; }
 .border #number { fill: #fff; font-size: 92px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
 .border #notice { max-width: var(--text); box-sizing: border-box; margin: 0; padding: 14px 28px; border-radius: 16px; background: rgba(10, 10, 12, .92); box-shadow: 0 6px 24px rgba(0, 0, 0, .5); color: #fde047; font-size: 26px; font-weight: 800; line-height: 36px; text-align: center; word-break: keep-all; }
-/* 시작 전에 영역을 고치는 손잡이. 크기와 위치는 record_adjust.rs와 맞춘다. */
-.border .handle, .border .grip { display: none; position: absolute; z-index: 3; box-sizing: border-box; }
-.border #region.editable .handle { display: block; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 3px solid #4c8dff; border-radius: 4px; background: #fff; }
-.border #region.editable .grip { display: flex; align-items: center; justify-content: center; left: 50%; top: -28px; width: 76px; height: 22px; margin-left: -38px; border: 1px solid #fff; border-radius: 11px; background: #2563eb; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: move; }
-.border #region.editable.low .grip { top: 10px; }
+/* 시작 전의 영역 고치기: 안을 끌면 옮기고, 모서리와 변을 끌면 크기를 바꾼다. 잡는 폭은
+   record_adjust.rs와 맞춘다. */
+/* 거의 보이지 않는 바탕을 두어 안쪽의 누르기도 이 창이 받게 한다. */
+.border #region.editable { cursor: move; background: rgba(0, 0, 0, .01); }
+.border .handle, .border .edge { display: none; position: absolute; box-sizing: border-box; }
+.border #region.editable .edge { display: block; z-index: 3; }
+.border .edge.n, .border .edge.s { left: 0; right: 0; height: 16px; cursor: ns-resize; }
+.border .edge.w, .border .edge.e { top: 0; bottom: 0; width: 16px; cursor: ew-resize; }
+.border .edge.n { top: -8px; } .border .edge.s { bottom: -8px; }
+.border .edge.w { left: -8px; } .border .edge.e { right: -8px; }
+.border #region.editable .handle { display: block; z-index: 4; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 3px solid #4c8dff; border-radius: 4px; background: #fff; }
 .border .handle.nw { left: 0; top: 0; cursor: nwse-resize; }
 .border .handle.ne { left: 100%; top: 0; cursor: nesw-resize; }
+.border .handle.n { left: 50%; top: 0; cursor: ns-resize; }
 .border .handle.w { left: 0; top: 50%; cursor: ew-resize; }
 .border .handle.e { left: 100%; top: 50%; cursor: ew-resize; }
 .border .handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
@@ -53,6 +60,6 @@ body.panel::-webkit-scrollbar { display: none; }
 .panel .line button.dashed { background: transparent; border: 1px dashed rgba(255, 255, 255, .3); color: #d4d4d8; }
 .panel small { font-size: 11px; color: #fca5a5; }
 /* 화면에 겹쳐 그리는 커서와 클릭 원 */
-.border #cursor { position: fixed; z-index: 2; }
-.border .ripple { position: fixed; z-index: 1; box-sizing: border-box; transform: translate(-50%, -50%); border: 5px solid rgba(239, 68, 68, .95); border-radius: 50%; background: rgba(239, 68, 68, .28); }
+.border #cursor { position: fixed; z-index: 5; pointer-events: none; }
+.border .ripple { position: fixed; z-index: 1; pointer-events: none; box-sizing: border-box; transform: translate(-50%, -50%); border: 5px solid rgba(239, 68, 68, .95); border-radius: 50%; background: rgba(239, 68, 68, .28); }
 

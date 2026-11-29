@@ -126,6 +126,8 @@ struct Active {
     monitor: MonitorInfo,
     /// 녹화할 영역(모니터의 물리 픽셀). 시작하기 전까지 고칠 수 있다.
     rect: Rect,
+    /// 마지막으로 놓은 크기·커서 창의 자리(화면 좌표).
+    panel: Option<Region>,
     /// 저장한 뒤 프로그램을 끝낸다.
     quit: bool,
     /// 영상 저장이 끝나면 알릴 곳.
@@ -271,6 +273,7 @@ pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, selectors: Vec<Stri
             view,
             monitor: info,
             rect,
+            panel: None,
             quit: false,
             saved: None,
         });
@@ -467,13 +470,22 @@ fn waiting_region(app: &AppHandle) -> Option<Region> {
         .map(|a| a.view.region)
 }
 
-/// 조작 단추가 그 지점을 쓰는지 여부. 크기·커서 창이 열려 있어도 손잡이는 그 창보다 위에
-/// 그려지므로 언제나 잡을 수 있다.
+/// 조작 단추나 열린 창이 그 지점을 쓰는지 여부. 모서리·변은 창보다 위에 그려지므로 창이 열려
+/// 있어도 잡을 수 있다.
 fn covered(app: &AppHandle, info: &MonitorInfo, point: (f64, f64)) -> bool {
-    waiting_region(app).is_some_and(|region| {
-        let (left, top) = bar_position(region, info.logical_size());
-        record_adjust::contains((left, top, BAR_SIZE.0, BAR_SIZE.1), point)
-    })
+    let Some(region) = waiting_region(app) else {
+        return false;
+    };
+    let (left, top) = bar_position(region, info.logical_size());
+    if record_adjust::contains((left, top, BAR_SIZE.0, BAR_SIZE.1), point) {
+        return true;
+    }
+    let open = PANELS.iter().any(|l| app.get_webview_window(l).is_some());
+    let panel = lock(&app.state::<Recording>().0)
+        .as_ref()
+        .and_then(|a| a.panel);
+    open && !record_adjust::on_edge(region, point)
+        && panel.is_some_and(|area| record_adjust::contains(area, point))
 }
 
 fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> anyhow::Result<()> {
@@ -850,6 +862,9 @@ fn place_panel(
 ) -> Result<(), String> {
     let screen = info.logical_size();
     let (left, top) = panel_position(bar_position(region, screen), screen, size);
+    if let Some(active) = lock(&panel.app_handle().state::<Recording>().0).as_mut() {
+        active.panel = Some((left, top, size.0, size.1));
+    }
     let at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
     panel.set_position(at).map_err(|e| e.to_string())
 }

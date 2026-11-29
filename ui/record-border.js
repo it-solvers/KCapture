@@ -1,5 +1,5 @@
-// 녹화 영역 바깥의 테두리. 클릭은 아래 창으로 넘어간다. 시작하기 전에는 손잡이에 마우스를 올린
-// 동안만 이 창이 클릭을 받아, 영역의 크기와 위치를 고칠 수 있다.
+// 녹화 영역의 테두리. 클릭은 아래 창으로 넘어간다. 시작하기 전에는 마우스가 영역 위에 있는 동안
+// 이 창이 클릭을 받아, 안을 끌면 옮기고 모서리와 변을 끌면 크기를 바꾼다.
 'use strict';
 
 const { invoke } = window.__TAURI__.core;
@@ -33,8 +33,6 @@ function render(progress) {
   region.classList.toggle('paused', progress.paused);
 }
 
-// 이동 손잡이를 영역 위에 둘 자리(record_adjust.rs와 같은 값). 없으면 안에 둔다.
-const GRIP_ABOVE = 28;
 const MIN_SIDE = 40;
 let area = [0, 0, 0, 0];
 
@@ -42,7 +40,6 @@ function place(next) {
   area = next;
   const [x, y, w, h] = area;
   Object.assign(region.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
-  region.classList.toggle('low', y < GRIP_ABOVE);
   // 안내의 너비는 영역에 맞춘다.
   leader.style.setProperty('--text', `${Math.max(Math.min(w - 24, 520), 260)}px`);
 }
@@ -62,7 +59,9 @@ function dragged([x, y, w, h], direction, dx, dy) {
 }
 
 region.addEventListener('pointerdown', (down) => {
-  const direction = down.target.dataset.d;
+  // 손잡이와 변이 아닌 안쪽은 이동이다.
+  const inside = down.target === region && region.classList.contains('editable');
+  const direction = down.target.dataset.d || (inside ? 'move' : null);
   if (!direction || down.button !== 0) return;
   down.preventDefault();
   const handle = down.target;

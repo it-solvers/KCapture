@@ -1,7 +1,8 @@
-//! 녹화를 시작하기 전에 테두리의 손잡이로 영역을 고치게 한다.
+//! 녹화를 시작하기 전에 영역을 고치게 한다. 다른 캡처 방식처럼 안을 끌면 옮기고, 모서리와 변을
+//! 끌면 크기를 바꾼다.
 //!
-//! 테두리 창은 클릭을 아래 창으로 넘긴다. 마우스가 손잡이 위에 있거나 손잡이를 끄는 동안에만
-//! 창이 클릭을 받게 바꾸므로, 영역 안쪽의 프로그램은 계속 쓸 수 있다.
+//! 테두리 창은 평소 클릭을 아래 창으로 넘긴다. 마우스가 영역 위에 있거나 끄는 동안에만 창이
+//! 클릭을 받게 바꾼다. 카운트다운과 녹화 중에는 지켜보지 않으므로 클릭이 모두 아래로 간다.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,40 +18,25 @@ pub type Region = (f64, f64, f64, f64);
 
 /// 마우스 위치를 확인하는 간격.
 const TICK: Duration = Duration::from_millis(16);
-/// 손잡이 가운데에서 이 거리 안이면 잡을 수 있다. 화면(record-border.js)의 크기와 맞춘다.
-const REACH: f64 = 12.0;
-/// 이동 손잡이의 크기.
-const GRIP: (f64, f64) = (76.0, 22.0);
-/// 이동 손잡이를 영역 위에 둘 때의 높이 차이와, 자리가 없어 안에 둘 때의 차이.
-const GRIP_ABOVE: f64 = 28.0;
-const GRIP_INSIDE: f64 = 10.0;
+/// 테두리에서 이 거리 안이면 모서리나 변을 잡는다. 화면(record.css)의 크기와 맞춘다.
+const REACH: f64 = 8.0;
 /// 고칠 수 있는 가장 작은 변의 길이.
 pub const MIN_SIDE: f64 = 40.0;
 
-/// `point`가 크기 조절 손잡이나 이동 손잡이 위에 있는지 여부. 위쪽 가운데는 이동 손잡이의
-/// 자리라서 크기 조절 손잡이가 없다.
-pub fn on_handle(region: Region, point: (f64, f64)) -> bool {
+/// `point`가 영역의 안이나 모서리·변 위에 있는지 여부.
+pub fn on_area(region: Region, point: (f64, f64)) -> bool {
     let (x, y, w, h) = region;
-    let (px, py) = point;
-    let handles = [
-        (x, y),
-        (x + w, y),
-        (x, y + h / 2.0),
-        (x + w, y + h / 2.0),
-        (x, y + h),
-        (x + w / 2.0, y + h),
-        (x + w, y + h),
-    ];
-    let grip_left = x + (w - GRIP.0) / 2.0;
-    let grip_top = if y >= GRIP_ABOVE {
-        y - GRIP_ABOVE
-    } else {
-        y + GRIP_INSIDE
-    };
-    handles
-        .iter()
-        .any(|&(hx, hy)| (px - hx).abs() <= REACH && (py - hy).abs() <= REACH)
-        || contains((grip_left, grip_top, GRIP.0, GRIP.1), point)
+    contains(
+        (x - REACH, y - REACH, w + REACH * 2.0, h + REACH * 2.0),
+        point,
+    )
+}
+
+/// `point`가 크기를 바꾸는 모서리·변 위에 있는지 여부.
+pub fn on_edge(region: Region, point: (f64, f64)) -> bool {
+    let (x, y, w, h) = region;
+    let deep = (x + REACH, y + REACH, w - REACH * 2.0, h - REACH * 2.0);
+    on_area(region, point) && !contains(deep, point)
 }
 
 /// `point`가 `area` 안에 있는지 여부.
@@ -81,7 +67,7 @@ pub fn image_rect(info: &MonitorInfo, region: Region) -> Rect {
     }
 }
 
-/// 손잡이를 지켜보는 작업. 버리면 끝내고 테두리 창이 다시 클릭을 넘기게 한다.
+/// 영역 고치기를 지켜보는 작업. 버리면 끝내고 테두리 창이 다시 클릭을 넘기게 한다.
 pub struct Adjuster {
     stop: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
@@ -97,8 +83,9 @@ impl Drop for Adjuster {
     }
 }
 
-/// `window` 창의 손잡이를 지켜보기 시작한다. `region`은 지금 영역을, `blocked`는 그 지점을 다른
-/// 창이 쓰는지 알린다. 클릭을 받는 동안에는 `holding`이 참이다.
+/// `window` 창의 영역 고치기를 지켜보기 시작한다. `region`은 지금 영역을, `blocked`는 그 지점을
+/// 다른 창이 쓰는지 알린다. 모서리·변 위에 있거나 끄는 동안에는 `holding`이 참이며, 그때는
+/// 원래 커서를 보여 준다.
 pub fn start(
     app: &AppHandle,
     window: &'static str,
@@ -111,29 +98,35 @@ pub fn start(
     let (app, done) = (app.clone(), Arc::clone(&stop));
     let worker = thread::spawn(move || {
         let receive = |yes: bool| {
-            holding.store(yes, Ordering::SeqCst);
             if let Some(border) = app.get_webview_window(window)
                 && let Err(e) = border.set_ignore_cursor_events(!yes)
             {
-                eprintln!("영역 손잡이를 준비하지 못했습니다: {e}");
+                eprintln!("영역 고치기를 준비하지 못했습니다: {e}");
             }
         };
         let mut receiving = false;
         while !done.load(Ordering::SeqCst) {
+            let point = kcapture_platform::pointer_position()
+                .ok()
+                .map(|(x, y)| (x - origin.0, y - origin.1));
+            let area = region(&app);
+            let pressed = kcapture_platform::button_down();
             // 누르고 있는 동안에는 바꾸지 않는다. 끌기가 끊기거나, 아래 창에서 시작한 끌기를
             // 가로채지 않게 한다.
-            if !kcapture_platform::button_down() {
-                let over = kcapture_platform::pointer_position().is_ok_and(|(x, y)| {
-                    let point = (x - origin.0, y - origin.1);
-                    region(&app).is_some_and(|r| on_handle(r, point)) && !blocked(&app, point)
+            if !pressed {
+                let over = point.is_some_and(|point| {
+                    area.is_some_and(|r| on_area(r, point)) && !blocked(&app, point)
                 });
                 if over != receiving {
                     receiving = over;
                     receive(over);
                 }
             }
+            let edge = point.zip(area).is_some_and(|(point, r)| on_edge(r, point));
+            holding.store(receiving && (pressed || edge), Ordering::SeqCst);
             thread::sleep(TICK);
         }
+        holding.store(false, Ordering::SeqCst);
         if receiving {
             receive(false);
         }
@@ -151,23 +144,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_handles_take_the_mouse() {
+    fn inside_moves_and_edges_resize() {
         let region = (100.0, 100.0, 400.0, 200.0);
-        // 모서리, 변의 가운데, 위쪽의 이동 손잡이.
-        assert!(on_handle(region, (95.0, 105.0)));
-        assert!(on_handle(region, (500.0, 200.0)));
-        assert!(on_handle(region, (300.0, 306.0)));
-        assert!(on_handle(region, (300.0, 80.0)));
-        // 안쪽과 손잡이 사이의 변은 아래 창의 몫이다.
-        assert!(!on_handle(region, (300.0, 200.0)));
-        assert!(!on_handle(region, (200.0, 100.0)));
-    }
-
-    #[test]
-    fn move_grip_goes_inside_when_the_area_touches_the_top() {
-        let region = (0.0, 0.0, 400.0, 200.0);
-        assert!(on_handle(region, (200.0, 20.0)));
-        assert!(!on_handle(region, (200.0, 60.0)));
+        // 안쪽은 이동, 모서리와 변의 어느 곳이든 크기 조정이다.
+        assert!(on_area(region, (300.0, 200.0)) && !on_edge(region, (300.0, 200.0)));
+        for point in [
+            (95.0, 105.0),
+            (200.0, 100.0),
+            (506.0, 250.0),
+            (300.0, 296.0),
+        ] {
+            assert!(on_edge(region, point), "{point:?}");
+        }
+        // 영역에서 벗어난 곳은 아래 창의 몫이다.
+        assert!(!on_area(region, (300.0, 80.0)));
+        assert!(!on_area(region, (520.0, 200.0)));
     }
 
     #[test]
