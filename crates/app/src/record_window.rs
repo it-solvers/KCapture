@@ -1,4 +1,4 @@
-//! 영상 녹화 화면(F7): 시작 대기, 영역 바깥의 빨간 테두리, 작은 조작 단추, 커서 선택.
+//! 영상 녹화 화면(F7): 시작 대기, 영역 바깥의 빨간 테두리, 작은 조작 버튼, 커서 선택.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
@@ -35,16 +35,16 @@ const BORDER: &str = "record-border";
 const BAR: &str = "record-bar";
 /// 커서를 고르는 창.
 const CURSOR: &str = "record-cursor";
-/// 조작 단추 창의 크기(화면 좌표). 단추 아래는 이름표가 보일 자리다.
+/// 조작 버튼 창의 크기(화면 좌표). 버튼 아래는 이름표가 보일 자리다.
 const BAR_SIZE: (f64, f64) = (240.0, 82.0);
 /// 커서를 고르는 창의 크기.
 const CURSOR_SIZE: (f64, f64) = (340.0, 336.0);
 /// 녹화할 크기를 고르는 창과 그 크기.
 const SIZE: &str = "record-size";
 const SIZE_SIZE: (f64, f64) = (320.0, 204.0);
-/// 단추 곁에 여는 창들. 한 번에 하나만 연다.
+/// 버튼 곁에 여는 창들. 한 번에 하나만 연다.
 const PANELS: [&str; 2] = [CURSOR, SIZE];
-/// 영역과 단추 사이.
+/// 영역과 버튼 사이.
 const GAP: f64 = 8.0;
 /// 끄기 전에 영상 저장을 기다리는 최대 시간.
 const SAVE_WAIT: Duration = Duration::from_secs(120);
@@ -61,7 +61,7 @@ const COUNTDOWN: u8 = 5;
 const PERCENT_POLL: Duration = Duration::from_millis(100);
 /// 녹화 상태를 확인하는 간격.
 const POLL: Duration = Duration::from_millis(200);
-/// 단추와 단축키에서 보내는 요청.
+/// 버튼과 단축키에서 보내는 요청.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RecordCommand {
@@ -92,7 +92,7 @@ pub enum Phase {
     Saving,
 }
 
-/// 테두리, 단추, 메뉴 막대에 보여 줄 상태.
+/// 테두리, 버튼, 메뉴 막대에 보여 줄 상태.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct Progress {
     pub phase: Phase,
@@ -105,7 +105,7 @@ pub struct Progress {
     pub percent: Option<u8>,
 }
 
-/// 테두리와 단추를 그릴 값. 좌표는 모니터 왼쪽 위 기준의 화면 좌표다.
+/// 테두리와 버튼을 그릴 값. 좌표는 모니터 왼쪽 위 기준의 화면 좌표다.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct RecordView {
     region: (f64, f64, f64, f64),
@@ -239,7 +239,7 @@ pub fn allow_system_quit(app: &AppHandle, system: bool) -> bool {
     true
 }
 
-/// 단추를 놓을 위치. 영상에 찍히지 않지만 화면을 덜 가리도록 영역 바깥 오른쪽 아래에 두고,
+/// 버튼을 놓을 위치. 영상에 찍히지 않지만 화면을 덜 가리도록 영역 바깥 오른쪽 아래에 두고,
 /// 자리가 없으면 위, 그래도 없으면 안쪽 아래에 둔다.
 fn bar_position(region: (f64, f64, f64, f64), screen: (f64, f64)) -> (f64, f64) {
     let (x, y, w, h) = region;
@@ -354,7 +354,7 @@ fn open_windows(
     let (left, top) = bar_position(region, screen);
     let at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
     let bar = window(BAR, "record-bar.html", at, BAR_SIZE)?;
-    // 화면에 그리는 커서가 단추와 메뉴 위에도 보이도록 맨 위에 둔다. 클릭은 아래로 넘어간다.
+    // 화면에 그리는 커서가 버튼과 메뉴 위에도 보이도록 맨 위에 둔다. 클릭은 아래로 넘어간다.
     raise(&border, origin, Some(TOP_LAYER))?;
     raise(&bar, at, Some(1))?;
     Ok(())
@@ -403,7 +403,7 @@ fn wait_for_start(messages: &Receiver<Message>, mut adjusted: impl FnMut()) -> b
     }
 }
 
-/// [`COUNTDOWN`]초를 센다. 그동안 녹화 단축키나 취소 단추를 누르면 거짓이다. "바로 시작"을
+/// [`COUNTDOWN`]초를 센다. 그동안 녹화 단축키나 취소 버튼을 누르면 거짓이다. "바로 시작"을
 /// 누르면 남은 수를 건너뛰고 참을 돌려준다.
 ///
 /// 영상을 재생할 수 있도록 다른 키는 가져가지 않는다.
@@ -473,7 +473,7 @@ fn waiting_region(app: &AppHandle) -> Option<Region> {
         .map(|a| a.view.region)
 }
 
-/// 조작 단추나 열린 창이 그 지점을 쓰는지 여부. 모서리·변은 창보다 위에 그려지므로 창이 열려
+/// 조작 버튼이나 열린 창이 그 지점을 쓰는지 여부. 모서리·변은 창보다 위에 그려지므로 창이 열려
 /// 있어도 잡을 수 있다.
 fn covered(app: &AppHandle, info: &MonitorInfo, point: (f64, f64)) -> bool {
     let Some(region) = waiting_region(app) else {
@@ -492,7 +492,7 @@ fn covered(app: &AppHandle, info: &MonitorInfo, point: (f64, f64)) -> bool {
 }
 
 fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> anyhow::Result<()> {
-    // 시작 단추를 누른 뒤에 실패를 알리지 않도록 먼저 확인한다.
+    // 시작 버튼을 누른 뒤에 실패를 알리지 않도록 먼저 확인한다.
     let ffmpeg = find_ffmpeg()?;
     let (rect, view) = selected(app)?;
     let mut progress = view.progress;
@@ -772,7 +772,7 @@ fn report(app: &AppHandle, settings: &Settings, outcome: &Outcome, monitor: Moni
     }
 }
 
-/// 단추 곁에 여는 창의 위치. 단추 위에 두고, 자리가 없으면 아래에 둔다.
+/// 버튼 곁에 여는 창의 위치. 버튼 위에 두고, 자리가 없으면 아래에 둔다.
 fn panel_position(bar: (f64, f64), screen: (f64, f64), size: (f64, f64)) -> (f64, f64) {
     let (width, height) = size;
     let left = (bar.0 + BAR_SIZE.0 - width).clamp(0.0, (screen.0 - width).max(0.0));
@@ -799,7 +799,7 @@ pub async fn record_size(app: AppHandle) -> Result<(), String> {
     toggle_panel(&app, SIZE, page, "K캡처 녹화 크기", SIZE_SIZE)
 }
 
-/// `label` 창이 열려 있으면 닫고, 아니면 다른 창을 닫은 뒤 단추 곁에 연다.
+/// `label` 창이 열려 있으면 닫고, 아니면 다른 창을 닫은 뒤 버튼 곁에 연다.
 fn toggle_panel(
     app: &AppHandle,
     label: &'static str,
@@ -863,7 +863,7 @@ fn tell_panel(app: &AppHandle, open: bool) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// 열린 창을 `region` 곁의 단추를 기준으로 놓는다.
+/// 열린 창을 `region` 곁의 버튼을 기준으로 놓는다.
 fn place_panel(
     panel: &WebviewWindow,
     info: &MonitorInfo,
@@ -879,7 +879,7 @@ fn place_panel(
     panel.set_position(at).map_err(|e| e.to_string())
 }
 
-/// 단추 곁에 연 창의 높이를 내용에 맞추고 다시 놓는다. 화면보다 높게는 하지 않는다.
+/// 버튼 곁에 연 창의 높이를 내용에 맞추고 다시 놓는다. 화면보다 높게는 하지 않는다.
 #[tauri::command]
 pub fn record_panel_fit(window: WebviewWindow, height: f64) -> Result<(), String> {
     let app = window.app_handle();
@@ -947,7 +947,7 @@ pub fn record_size_view(app: AppHandle) -> Result<SizeView, String> {
     })
 }
 
-/// 녹화할 영역의 크기를 바꾸고 테두리와 단추를 따라 옮긴다. 맞춘 크기를 돌려준다.
+/// 녹화할 영역의 크기를 바꾸고 테두리와 버튼을 따라 옮긴다. 맞춘 크기를 돌려준다.
 #[tauri::command]
 pub fn record_set_size(app: AppHandle, width: u32, height: u32) -> Result<(u32, u32), String> {
     let info = lock(&app.state::<Recording>().0)
@@ -967,7 +967,7 @@ pub fn record_save_preset(width: u32, height: u32) -> Result<Vec<(u32, u32)>, St
     select::add_preset(width, height).map(|settings| select::presets(&settings))
 }
 
-/// 녹화할 영역을 `rect`로 바꾸고 단추와 열린 창을 옮긴 뒤 화면 좌표의 영역을 돌려준다. `done`은 고치기를
+/// 녹화할 영역을 `rect`로 바꾸고 버튼과 열린 창을 옮긴 뒤 화면 좌표의 영역을 돌려준다. `done`은 고치기를
 /// 마쳤는지 알린다. 시작을 기다리는 동안에만 바뀐다.
 fn apply_rect(app: &AppHandle, rect: Rect, done: bool) -> Result<Region, String> {
     let (fitted, info) = {
@@ -991,7 +991,7 @@ fn apply_rect(app: &AppHandle, rect: Rect, done: bool) -> Result<Region, String>
         let at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
         bar.set_position(at).map_err(|e| e.to_string())?;
     }
-    // 열려 있는 창은 옮겨 간 단추를 따라간다.
+    // 열려 있는 창은 옮겨 간 버튼을 따라간다.
     for panel in PANELS.iter().filter_map(|l| app.get_webview_window(l)) {
         let scale = panel.scale_factor().map_err(|e| e.to_string())?;
         let size = panel
@@ -1015,7 +1015,7 @@ pub fn record_drawn(recording: State<'_, Recording>) {
     }
 }
 
-/// 손잡이로 고친 영역을 받아 단추를 따라 옮기고, 맞춘 영역을 돌려준다. `done`은 끌기를
+/// 손잡이로 고친 영역을 받아 버튼을 따라 옮기고, 맞춘 영역을 돌려준다. `done`은 끌기를
 /// 마쳤는지 알린다. 시작을 기다리는 동안에만 바뀐다.
 #[tauri::command]
 pub fn record_region(app: AppHandle, region: Region, done: bool) -> Result<Region, String> {
@@ -1026,7 +1026,7 @@ pub fn record_region(app: AppHandle, region: Region, done: bool) -> Result<Regio
     apply_rect(&app, record_adjust::image_rect(&info, region), done)
 }
 
-/// 테두리와 단추가 처음 그릴 값.
+/// 테두리와 버튼이 처음 그릴 값.
 #[tauri::command]
 pub fn record_view(recording: State<'_, Recording>) -> Result<RecordView, String> {
     lock(&recording.0)
@@ -1035,7 +1035,7 @@ pub fn record_view(recording: State<'_, Recording>) -> Result<RecordView, String
         .ok_or_else(|| "녹화 중이 아닙니다".to_owned())
 }
 
-/// 조작 단추의 요청.
+/// 조작 버튼의 요청.
 #[tauri::command]
 pub fn record_command(app: AppHandle, command: RecordCommand) {
     send(&app, command);

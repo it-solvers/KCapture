@@ -1,4 +1,4 @@
-/* 캡처·녹화·스크롤 캡처가 함께 쓰는 아이콘 단추 막대. 이름은 마우스를 올리면 보인다. */
+/* 캡처·녹화·스크롤 캡처가 함께 쓰는 아이콘 버튼 막대. 이름은 마우스를 올리면 보인다. */
 .tool { display: flex; align-items: center; gap: 4px; padding: 5px; background: rgba(28, 30, 36, .97); border-radius: 14px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 6px 18px rgba(0, 0, 0, .45); color: #e8e9ee; white-space: nowrap; }
 .tool .ib { position: relative; flex: none; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .08); color: #e8e9ee; cursor: pointer; }
 .tool .ib:hover { background: rgba(255, 255, 255, .18); }
@@ -10,7 +10,7 @@
 .tool .ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .tool .ib svg .fill { fill: currentColor; stroke: none; }
 .tool .sep { width: 1px; height: 18px; margin: 0 3px; background: rgba(255, 255, 255, .16); }
-/* 이름표. 기본은 단추 위이고, .tips-below는 아래다. 양 끝 단추는 창 밖으로 나가지 않게 맞춘다. */
+/* 이름표. 기본은 버튼 위이고, .tips-below는 아래다. 양 끝 버튼은 창 밖으로 나가지 않게 맞춘다. */
 .tool .ib[data-tip]:hover::after, .tool .ib[data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); padding: 3px 8px; border-radius: 6px; background: #000; color: #fff; font: 500 11px/16px -apple-system, "Apple SD Gothic Neo", sans-serif; white-space: nowrap; pointer-events: none; z-index: 5; }
 .tool.tips-below .ib[data-tip]:hover::after, .tool.tips-below .ib[data-tip]:focus-visible::after { bottom: auto; top: calc(100% + 10px); }
 .tool .ib:first-of-type[data-tip]::after { left: 0 !important; transform: none !important; }

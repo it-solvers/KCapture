@@ -40,9 +40,9 @@ button:disabled { cursor: default; opacity: .4; }
 #message { background: rgba(127, 29, 29, .92); max-width: 90vw; white-space: normal; }
 
 #dock { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
-/* 단추는 고른 영역 곁에 둔다. 위치는 select.js가 정한다. */
+/* 버튼은 고른 영역 곁에 둔다. 위치는 select.js가 정한다. */
 #dock.near { left: 0; bottom: auto; transform: none; align-items: flex-end; }
-/* "크기"를 누르면 녹화 준비 화면의 커서 선택처럼 작은 창을 단추 줄 곁에 편다. */
+/* "크기"를 누르면 녹화 준비 화면의 커서 선택처럼 작은 창을 버튼 줄 곁에 편다. */
 #size-panel { position: absolute; right: 0; top: calc(100% + 6px); display: flex; flex-direction: column; gap: 8px; width: 300px; box-sizing: border-box; padding: 12px 14px; background: rgba(28, 30, 36, .97); border-radius: 14px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 6px 18px rgba(0, 0, 0, .45); font-size: 12px; color: #e8e9ee; }
 #size-panel.up { top: auto; bottom: calc(100% + 6px); }
 #size-panel header { display: flex; align-items: center; justify-content: space-between; color: #fff; font-weight: 700; }

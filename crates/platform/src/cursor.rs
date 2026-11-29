@@ -34,7 +34,7 @@ mod mac {
     const MAX_SIDE: f64 = 512.0;
     /// `kCGEventSourceStateCombinedSessionState`.
     const SESSION: i32 = 0;
-    /// 왼쪽, 오른쪽, 그 밖의 단추를 누르는 입력의 종류.
+    /// 왼쪽, 오른쪽, 그 밖의 버튼을 누르는 입력의 종류.
     const DOWN_EVENTS: [u32; 3] = [1, 3, 25];
 
     #[link(name = "AppKit", kind = "framework")]
@@ -230,7 +230,7 @@ mod mac {
     }
 
     pub fn button_down() -> bool {
-        // SAFETY: 값만 읽는 함수이며 인자는 정해진 상수다(0은 왼쪽 단추).
+        // SAFETY: 값만 읽는 함수이며 인자는 정해진 상수다(0은 왼쪽 버튼).
         unsafe { CGEventSourceButtonState(SESSION, 0) }
     }
 
@@ -250,13 +250,13 @@ pub fn cursor_image(scale: f64) -> Option<CursorImage> {
     mac::current(scale)
 }
 
-/// 로그인한 뒤 지금까지 마우스 단추를 누른 횟수. 이전 값과 다르면 그사이에 클릭이 있었다.
+/// 로그인한 뒤 지금까지 마우스 버튼을 누른 횟수. 이전 값과 다르면 그사이에 클릭이 있었다.
 #[cfg(target_os = "macos")]
 pub fn click_count() -> u32 {
     mac::clicks()
 }
 
-/// 지금 마우스 왼쪽 단추를 누르고 있는지 여부.
+/// 지금 마우스 왼쪽 버튼을 누르고 있는지 여부.
 #[cfg(target_os = "macos")]
 pub fn button_down() -> bool {
     mac::button_down()
@@ -282,7 +282,7 @@ pub fn cursor_image(_scale: f64) -> Option<CursorImage> {
     None
 }
 
-/// 단추 상태. 이 운영체제에서는 아직 지원하지 않는다.
+/// 버튼 상태. 이 운영체제에서는 아직 지원하지 않는다.
 #[cfg(not(target_os = "macos"))]
 pub fn button_down() -> bool {
     false

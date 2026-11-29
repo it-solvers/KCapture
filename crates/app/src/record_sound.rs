@@ -9,14 +9,14 @@ use tauri::AppHandle;
 
 use crate::{notify, settings_window};
 
-/// 시작 전에 소리를 가져오지 못했을 때의 단추. 순서가 답의 번호다.
+/// 시작 전에 소리를 가져오지 못했을 때의 버튼. 순서가 답의 번호다.
 const START_BUTTONS: [&str; 3] = ["소리 없이 녹화", "K캡처 설정 열기", "취소"];
 /// 권한이 없을 때는 맥의 시스템 설정을 연다.
 const START_PERMISSION_BUTTONS: [&str; 3] = ["소리 없이 녹화", "시스템 설정 열기", "취소"];
-/// 남은 소리가 있을 때의 단추.
+/// 남은 소리가 있을 때의 버튼.
 const PARTIAL_BUTTONS: [&str; 3] = ["이 소리 없이 녹화", "K캡처 설정 열기", "취소"];
 const PARTIAL_PERMISSION_BUTTONS: [&str; 3] = ["이 소리 없이 녹화", "시스템 설정 열기", "취소"];
-/// 녹화 중에 소리가 끊겼을 때의 단추.
+/// 녹화 중에 소리가 끊겼을 때의 버튼.
 const LOST_BUTTONS: [&str; 2] = ["소리 없이 계속", "지금까지 저장하고 종료"];
 /// 소리와 영상의 길이가 이보다 크게 다르면 알린다.
 const GAP_WARNING_MS: u64 = 500;

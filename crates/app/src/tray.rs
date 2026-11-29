@@ -87,12 +87,12 @@ const HIDDEN_KEYS: [(Action, &str); 1] = [(Action::Pause, "녹화 일시정지·
 const CANCEL_ID: &str = "cancel-record";
 /// 앱이 켜진 뒤 남은 녹화를 묻기까지 기다리는 시간.
 const RECOVERY_DELAY: Duration = Duration::from_secs(2);
-/// 영역 선택 캡처를 시작한다. 목록 화면의 단추에서 쓴다.
+/// 영역 선택 캡처를 시작한다. 목록 화면의 버튼에서 쓴다.
 pub fn start_region(app: &AppHandle) {
     perform(app, Action::Region);
 }
 
-/// 녹화할 영역을 고른다. 목록 화면의 단추에서 쓴다.
+/// 녹화할 영역을 고른다. 목록 화면의 버튼에서 쓴다.
 pub fn start_record(app: &AppHandle) {
     perform(app, Action::Record);
 }

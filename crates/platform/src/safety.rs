@@ -246,7 +246,7 @@ pub fn screen_unavailable(id: u32) -> bool {
     mac::asleep(id) || mac::locked()
 }
 
-/// 질문 창을 띄우고 누른 단추의 번호(0부터)를 돌려준다. 메인 스레드가 아니면 `None`이다.
+/// 질문 창을 띄우고 누른 버튼의 번호(0부터)를 돌려준다. 메인 스레드가 아니면 `None`이다.
 #[cfg(target_os = "macos")]
 pub fn ask(title: &str, message: &str, buttons: &[&str]) -> Option<usize> {
     mac::ask(title, message, buttons)

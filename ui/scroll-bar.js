@@ -1,4 +1,4 @@
-// 영역 오른쪽 아래의 작은 조작 단추. 상태는 Rust가 보내고, 여기서는 그리고 요청만 보낸다.
+// 영역 오른쪽 아래의 작은 조작 버튼. 상태는 Rust가 보내고, 여기서는 그리고 요청만 보낸다.
 'use strict';
 
 const { invoke } = window.__TAURI__.core;
@@ -9,7 +9,7 @@ let progress = null;
 // "다음 쪽"을 한 번이라도 눌렀는지. 누르기 전에는 시작 방법을 알려 준다.
 let started = false;
 
-// 안내 글과, 마우스를 올린 단추의 이름. 이름이 있으면 그동안 안내 대신 보여 준다.
+// 안내 글과, 마우스를 올린 버튼의 이름. 이름이 있으면 그동안 안내 대신 보여 준다.
 let notice = '';
 let hovered = null;
 
@@ -76,7 +76,7 @@ document.addEventListener('keydown', (event) => {
 
 appWindow.listen('scroll-progress', (event) => render(event.payload));
 invoke('scroll_view').then((view) => {
-  // 영역 아래에 있으면 단추를 영역에 가깝게 위로 붙이고 안내를 그 아래에 둔다.
+  // 영역 아래에 있으면 버튼을 영역에 가깝게 위로 붙이고 안내를 그 아래에 둔다.
   document.body.classList.toggle('below', view.below);
   render(view.progress);
 });

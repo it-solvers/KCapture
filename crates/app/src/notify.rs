@@ -293,7 +293,7 @@ fn open_notice(app: &AppHandle, notice: Notice) {
     }
 }
 
-/// 단추를 고르는 질문 창을 띄우고, 답이 오면 받을 곳을 돌려준다. 고른 단추의 번호이며
+/// 버튼을 고르는 질문 창을 띄우고, 답이 오면 받을 곳을 돌려준다. 고른 버튼의 번호이며
 /// 물을 수 없었으면 `None`이다. 화면 조작 스레드에서 답을 기다리면 안 된다.
 pub fn ask(
     app: &AppHandle,
@@ -313,7 +313,7 @@ pub fn ask(
     wait
 }
 
-/// 확인 단추만 있는 안내 창을 띄운다.
+/// 확인 버튼만 있는 안내 창을 띄운다.
 pub fn show_message(app: &AppHandle, title: &str, message: &str) {
     let app_handle = app.clone();
     let notice = Notice {

@@ -10,7 +10,7 @@ use tauri::AppHandle;
 use crate::shot::Stored;
 use crate::{library_window, notify, record_window};
 
-/// 되살릴지 묻는 단추. 순서가 답의 번호다.
+/// 되살릴지 묻는 버튼. 순서가 답의 번호다.
 const BUTTONS: [&str; 3] = ["복구하기", "나중에 묻기", "삭제(되돌릴 수 없음)"];
 
 /// 폴더에 남은 임시 녹화. 빈 파일은 넣지 않는다.

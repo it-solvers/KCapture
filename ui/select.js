@@ -104,9 +104,9 @@ function placeNotice(box) {
   notice.style.top = `${inside(box.top + (box.height - height) / 2, height, window.innerHeight)}px`;
 }
 
-// 캡처 단추와 크기 선택은 화면 아래에 두지 않고, 녹화 준비 화면처럼 고른 영역의 오른쪽 아래
+// 캡처 버튼과 크기 선택은 화면 아래에 두지 않고, 녹화 준비 화면처럼 고른 영역의 오른쪽 아래
 // 바깥에 둔다. 자리가 없으면 안쪽 오른쪽 아래이고, 영역이 작아 안에 둘 수 없으면 위다. 끄는 동안과 고정 크기 틀이 마우스를 따라다니는 동안에는 감춘다.
-// 녹화는 영역을 놓으면 바로 준비 화면으로 가므로 단추가 없다.
+// 녹화는 영역을 놓으면 바로 준비 화면으로 가므로 버튼이 없다.
 function placeDock(box) {
   const dock = $('dock');
   const shown = Boolean(box) && !dragging && !(state.fixed && !state.locked)
@@ -147,7 +147,7 @@ function placeDock(box) {
   showSizePanel();
 }
 
-// 크기 창은 단추 줄 아래에 펴고, 자리가 없으면 위에 편다. 단추 줄은 움직이지 않는다.
+// 크기 창은 버튼 줄 아래에 펴고, 자리가 없으면 위에 편다. 버튼 줄은 움직이지 않는다.
 let sizeOpen = false;
 
 function showSizePanel() {
@@ -319,7 +319,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (saveKey) {
-    // 단추에 포커스가 있어도 스페이스가 그 단추를 누르지 않게 한다.
+    // 버튼에 포커스가 있어도 스페이스가 그 버튼을 누르지 않게 한다.
     event.preventDefault();
     if (!event.repeat) confirmSelection();
   } else if (arrows[event.key]) {
@@ -360,7 +360,7 @@ async function start() {
   drawPresets(info.presets);
   if (info.purpose === 'scroll') {
     // 영역을 정한 뒤 저장하지 않고 스크롤 캡처를 시작한다.
-    // 같은 단추를 스크롤 캡처 시작으로 쓴다.
+    // 같은 버튼을 스크롤 캡처 시작으로 쓴다.
     $('shot').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l5 5 5-5M7 13l5 5 5-5"/></svg>';
     $('shot').dataset.tip = '스크롤 캡처 시작 (Space·Enter)';
     $('shot').ariaLabel = $('shot').dataset.tip;

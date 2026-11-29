@@ -318,7 +318,7 @@ fn encode(
         };
         match control.recv_timeout(wait) {
             Ok(Control::Pause) => {
-                // 멈추기 전까지의 소리를 먼저 쓴다. 실패하면 다음 번에 알게 된다.
+                // 멈추기 전까지의 소리를 먼저 쓴다. 실패하면 다음번에 알게 된다.
                 for track in tracks.iter_mut() {
                     let _ = track.collect(&pacer);
                 }

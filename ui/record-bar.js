@@ -1,4 +1,4 @@
-// 녹화 조작 단추. 상태는 Rust가 보내고, 여기서는 그리고 요청만 보낸다.
+// 녹화 조작 버튼. 상태는 Rust가 보내고, 여기서는 그리고 요청만 보낸다.
 'use strict';
 
 const { invoke } = window.__TAURI__.core;

@@ -1,4 +1,4 @@
-//! 스크롤 캡처 화면(F6): 고른 영역의 테두리와, 영역 오른쪽 아래의 작은 조작 단추.
+//! 스크롤 캡처 화면(F6): 고른 영역의 테두리와, 영역 오른쪽 아래의 작은 조작 버튼.
 //!
 //! "다음 쪽"을 누르면 K캡처가 정해진 만큼 대신 스크롤한 뒤 이어 붙인다. 결과가 들쭉날쭉해지지
 //! 않도록, 사용자가 직접 스크롤한 화면은 붙이지 않는다.
@@ -31,9 +31,9 @@ use crate::{gui, library_window, notify, select};
 
 const BORDER: &str = "scroll-border";
 const BAR: &str = "scroll-bar";
-/// 조작 단추 창의 크기(화면 좌표). 위쪽은 안내가 있을 때만 보인다.
+/// 조작 버튼 창의 크기(화면 좌표). 위쪽은 안내가 있을 때만 보인다.
 const BAR_SIZE: (f64, f64) = (320.0, 72.0);
-/// 영역 가장자리와 단추 사이.
+/// 영역 가장자리와 버튼 사이.
 const GAP: f64 = 8.0;
 /// "다음 쪽"에서 영역 높이 중 내려가는 비율. 나머지는 겹친다.
 const PAGE_RATIO: f64 = 0.6;
@@ -107,7 +107,7 @@ pub struct Progress {
 pub struct ScrollView {
     region: (f64, f64, f64, f64),
     progress: Progress,
-    /// 단추가 영역 아래 바깥에 있다.
+    /// 버튼이 영역 아래 바깥에 있다.
     below: bool,
 }
 
@@ -143,7 +143,7 @@ pub fn finish(app: &AppHandle) {
     send(app, ScrollCommand::Finish);
 }
 
-/// 단추를 놓을 위치. 영역 바깥 오른쪽 아래에 둔다. 자리가 없으면 안쪽 오른쪽 아래에 두고,
+/// 버튼을 놓을 위치. 영역 바깥 오른쪽 아래에 둔다. 자리가 없으면 안쪽 오른쪽 아래에 두고,
 /// 영역이 작아 대신 스크롤할 가운데를 가리면 위에 둔다.
 fn bar_position(region: (f64, f64, f64, f64), screen: (f64, f64)) -> (f64, f64) {
     let (x, y, w, h) = region;
@@ -153,7 +153,7 @@ fn bar_position(region: (f64, f64, f64, f64), screen: (f64, f64)) -> (f64, f64) 
         return (right(0.0), y + h + GAP);
     }
     let inside = (right(GAP), (y + h - GAP - bar_h).max(0.0));
-    // 가운데 아래로 단추 창이 들어갈 자리가 있어야 안쪽에 둔다.
+    // 가운데 아래로 버튼 창이 들어갈 자리가 있어야 안쪽에 둔다.
     if h / 2.0 >= bar_h + GAP * 2.0 || y - GAP - bar_h < 0.0 {
         inside
     } else {
@@ -161,7 +161,7 @@ fn bar_position(region: (f64, f64, f64, f64), screen: (f64, f64)) -> (f64, f64) 
     }
 }
 
-/// 단추 창이 영역 아래 바깥에 들어가는지 여부. 그때는 단추를 창의 위쪽에 붙여 영역에 가깝게 둔다.
+/// 버튼 창이 영역 아래 바깥에 들어가는지 여부. 그때는 버튼을 창의 위쪽에 붙여 영역에 가깝게 둔다.
 fn below(region: (f64, f64, f64, f64), screen: (f64, f64)) -> bool {
     region.1 + region.3 + GAP + BAR_SIZE.1 <= screen.1
 }
@@ -289,7 +289,7 @@ fn register_keys(app: &AppHandle) {
                     send(app, command);
                 }
             });
-        // 등록하지 못해도 단추와, 막대 창에 있을 때의 키는 쓸 수 있다.
+        // 등록하지 못해도 버튼과, 막대 창에 있을 때의 키는 쓸 수 있다.
         if let Err(e) = result {
             eprintln!("{key} 키를 등록하지 못했습니다: {e}");
         }
@@ -350,7 +350,7 @@ fn scroll_page(center: (f64, f64), distance: i32) -> Result<(), kcapture_platfor
         left -= step;
         thread::sleep(SCROLL_INTERVAL);
     }
-    // 마지막 입력이 전달된 뒤 되돌려, 단추를 이어서 누를 수 있게 한다.
+    // 마지막 입력이 전달된 뒤 되돌려, 버튼을 이어서 누를 수 있게 한다.
     thread::sleep(Duration::from_millis(120));
     kcapture_platform::warp_pointer(back)?;
     result
@@ -581,7 +581,7 @@ pub fn scroll_view(scrolling: State<'_, Scrolling>) -> Result<ScrollView, String
         .ok_or_else(|| "스크롤 캡처가 끝났습니다".to_owned())
 }
 
-/// 막대의 단추와 키.
+/// 막대의 버튼과 키.
 #[tauri::command]
 pub fn scroll_command(app: AppHandle, command: ScrollCommand) {
     send(&app, command);
