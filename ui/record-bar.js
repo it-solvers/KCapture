@@ -1,6 +1,8 @@
 // 녹화 조작 버튼. 상태는 Rust가 보내고, 여기서는 그리고 요청만 보낸다.
 'use strict';
 
+let startKey = '⌥⇧5';
+
 const { invoke } = window.__TAURI__.core;
 const appWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
 const $ = (id) => document.getElementById(id);
@@ -31,7 +33,7 @@ function render(progress) {
     : !saving ? clock(progress.seconds)
       : progress.percent == null ? '저장 중…' : `마무리 중 ${progress.percent}%`;
   $('start').hidden = !(waiting || counting);
-  name($('start'), counting ? '바로 시작' : '녹화 시작 (⌥⇧5)');
+  name($('start'), counting ? '바로 시작' : `녹화 시작 (${startKey})`);
   $('start-icon').toggleAttribute('hidden', counting);
   $('skip-icon').toggleAttribute('hidden', !counting);
   $('cursor').hidden = !waiting;
@@ -59,5 +61,10 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && waiting) send('stop');
 });
 
+// 녹화 시작 키는 설정에서 바꿀 수 있어 받아 온다.
+invoke('record_start_key').then((key) => {
+  startKey = key;
+  if (waiting) name($('start'), `녹화 시작 (${startKey})`);
+});
 appWindow.listen('record-progress', (event) => render(event.payload));
 invoke('record_view').then((view) => render(view.progress));

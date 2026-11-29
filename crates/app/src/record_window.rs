@@ -13,6 +13,7 @@ use kcapture_capture::{ScreenCapturer, system_capturer};
 use kcapture_core::file_name::{CaptureKind, candidate_file_name, file_stem};
 use kcapture_core::settings::{Settings, default_config_path, default_save_dir};
 use kcapture_core::{CaptureTarget, MonitorInfo, Rect};
+use kcapture_platform::shortcut_label;
 use kcapture_record::{
     Lost, Options, Outcome, Overlay, Recorder, SoundKind, crf, find_ffmpeg, frame_rate, temp_path,
 };
@@ -1091,6 +1092,15 @@ pub fn record_view(recording: State<'_, Recording>) -> Result<RecordView, String
         .as_ref()
         .map(|a| a.view)
         .ok_or_else(|| "녹화 중이 아닙니다".to_owned())
+}
+
+/// 녹화를 시작하는 단축키의 표기.
+#[tauri::command]
+pub fn record_start_key() -> Result<String, String> {
+    let settings = default_config_path()
+        .and_then(|path| Settings::load(&path))
+        .map_err(|e| e.to_string())?;
+    Ok(shortcut_label(&settings.hotkeys.record))
 }
 
 /// 조작 버튼의 요청.

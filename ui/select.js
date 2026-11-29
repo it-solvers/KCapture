@@ -66,6 +66,7 @@ function render(view) {
   // 녹화는 안내 글을 통째로 바꾸므로 이 글이 없다.
   $('place-hint')?.toggleAttribute('hidden', !(view.fixed && !view.locked));
   if (view.reduced) showMessage('모니터보다 커서 모니터 크기로 줄였습니다');
+  if (info?.purpose === 'record') recordHint(!!rect);
   if (!rect) {
     placeInfo(null);
     placeNotice(null);
@@ -81,16 +82,18 @@ function render(view) {
     height: percent(rect.h, image.h),
   });
 
-  const [shownW, shownH] = view.shown.map((v) => Math.round(v * 10) / 10);
-  $('label-size').textContent = view.fixed ? `${rect.w} × ${rect.h} 픽셀` : `${rect.w} × ${rect.h}`;
-  const notes = [`x ${rect.x} · y ${rect.y}`];
-  if (shownW !== rect.w || shownH !== rect.h) notes.push(`화면에서 보이는 크기 ${shownW} × ${shownH}`);
-  $('label-note').textContent = notes.join('  ·  ');
+  $('label-size').textContent = `${rect.w} × ${rect.h} 픽셀`;
 
   const box = $('rect').getBoundingClientRect();
   placeInfo(box);
   placeNotice(box);
   placeDock(box);
+}
+
+// 녹화는 저장 키가 없다. 끌기 전에는 할 일을, 끄는 동안에는 놓으면 일어날 일을 알린다.
+function recordHint(dragging) {
+  const strong = Object.assign(document.createElement('b'), { textContent: dragging ? '놓으면 녹화 준비' : '끌어서 녹화할 영역을 고르세요' });
+  $('hint').replaceChildren(strong, ' · Esc 취소');
 }
 
 // 보호 영상 안내를 영역 가운데에 둔다. 화면 밖으로는 나가지 않는다.
@@ -364,10 +367,10 @@ async function start() {
     $('shot').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l5 5 5-5M7 13l5 5 5-5"/></svg>';
     $('shot').dataset.tip = '스크롤 캡처 시작 (Space·Enter)';
     $('shot').ariaLabel = $('shot').dataset.tip;
-    $('save-hint').textContent = 'Space 또는 Enter 시작';
+    $('save-hint').textContent = 'Space·Enter 시작';
   }
   if (info.purpose === 'record') {
-    $('hint').replaceChildren(Object.assign(document.createElement('b'), { textContent: '끌어서 녹화할 영역을 고르세요' }), ' · 놓으면 녹화 준비 · Esc 취소');
+    recordHint(false);
     $('drm-text').textContent = '저작권 보호(DRM) 영상(넷플릭스 등)은 검게 녹화됩니다';
   }
   placeInfo(null);

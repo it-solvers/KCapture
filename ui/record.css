@@ -38,7 +38,10 @@ body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", syste
 .border #drm { position: fixed; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 18px; background: rgba(28, 30, 36, .97); box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 6px 18px rgba(0, 0, 0, .45); font-size: 13px; white-space: nowrap; pointer-events: none; }
 .border #drm b { width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #fbbf24; color: #18181b; font-size: 11px; font-weight: 800; }
 /* 시작 전의 녹화 크기(픽셀). 선택 화면의 크기 표시처럼 영역 위에 둔다. */
-.border #size-label { position: fixed; z-index: 2; padding: 6px 14px; border-radius: 16px; background: rgba(24, 24, 27, .82); border: 1px solid rgba(255, 255, 255, .35); font-size: 13px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+.border #size-label { position: fixed; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 8px 18px; border-radius: 20px; background: rgba(24, 24, 27, .82); border: 1px solid rgba(255, 255, 255, .35); font-size: 15px; white-space: nowrap; pointer-events: none; }
+.border #size-label[hidden] { display: none; }
+#size-text { padding-right: 14px; border-right: 1px solid rgba(255, 255, 255, .35); }
+#start-hint { color: #9cc2ff; }
 /* 조작 버튼 창. 모양은 tool.css이며, 막대 아래는 이름표가 보일 자리다. */
 .bar { display: flex; align-items: flex-start; justify-content: flex-end; }
 .bar .tool { margin: 5px; }

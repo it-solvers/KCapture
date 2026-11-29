@@ -24,7 +24,7 @@ function placeSize() {
   if (sizeLabel.hidden) return;
   const [x, y, w, h] = area;
   const [wide, tall] = [Math.round(w * scale), Math.round(h * scale)];
-  sizeLabel.textContent = `${wide} × ${tall} 픽셀${wide * tall > LARGE ? ' · 최대 30프레임' : ''}`;
+  document.getElementById('size-text').textContent = `${wide} × ${tall} 픽셀${wide * tall > LARGE ? ' · 최대 30프레임' : ''}`;
   const { offsetWidth: width, offsetHeight: height } = sizeLabel;
   const barAbove = y + h + BAR_ROOM > innerHeight && y >= BAR_ROOM;
   const above = y - height - 14;
@@ -127,6 +127,11 @@ appWindow.listen('record-region', (event) => place(event.payload));
 appWindow.listen('record-panel', (event) => {
   panelOpen = event.payload;
   placeNotice();
+});
+// 녹화 시작 키는 설정에서 바꿀 수 있어 받아 온다.
+invoke('record_start_key').then((key) => {
+  document.getElementById('start-hint').textContent = `${key} 녹화 시작`;
+  if (waiting) placeSize();
 });
 invoke('record_view').then((view) => {
   scale = view.scale;

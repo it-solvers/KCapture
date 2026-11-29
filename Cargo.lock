@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "KCapture"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "KCapture-audio",
  "KCapture-capture",
@@ -23,7 +23,7 @@ dependencies = [
 
 [[package]]
 name = "KCapture-audio"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "screencapturekit",
  "thiserror 2.0.21",
@@ -31,7 +31,7 @@ dependencies = [
 
 [[package]]
 name = "KCapture-capture"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "KCapture-core",
  "core-graphics",
@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "KCapture-core"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -53,7 +53,7 @@ dependencies = [
 
 [[package]]
 name = "KCapture-platform"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "KCapture-core",
  "arboard",
@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "KCapture-record"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "KCapture-audio",
  "KCapture-capture",
@@ -79,7 +79,7 @@ dependencies = [
 
 [[package]]
 name = "KCapture-scroll"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "KCapture-core",
  "image",
