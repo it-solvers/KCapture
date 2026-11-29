@@ -13,10 +13,16 @@ mod video;
 #[cfg(windows)]
 fn main() {
     // `ffmpeg`를 붙여 실행하면 영상 저장 시험만 한다.
-    if std::env::args().nth(1).as_deref() == Some("ffmpeg") {
-        probe::run_video();
-    } else {
-        probe::run();
+    // `who x y 초`는 기다린 뒤 그 점의 창을 알리고 클릭한다.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("ffmpeg") => probe::run_video(),
+        Some("who") => probe::who(
+            args.get(1).and_then(|v| v.parse().ok()).unwrap_or(0),
+            args.get(2).and_then(|v| v.parse().ok()).unwrap_or(0),
+            args.get(3).and_then(|v| v.parse().ok()).unwrap_or(10),
+        ),
+        _ => probe::run(),
     }
 }
 

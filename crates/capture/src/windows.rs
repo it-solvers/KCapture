@@ -1,16 +1,17 @@
-//! Windows 구현. 스크린샷은 xcap(화면 캡처 라이브러리)으로 찍는다.
-//!
-//! 연속 화면 수집(스크롤 캡처, 영상 녹화)은 아직 지원하지 않는다.
+//! Windows 구현. 스크린샷은 xcap(화면 캡처 라이브러리)으로, 연속 화면 수집은 Windows Graphics
+//! Capture로 한다.
 
 use std::time::Duration;
 
 use ::windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
-use kcapture_core::{CaptureTarget, Error, Frame, MonitorId, MonitorInfo, PixelFormat};
-use xcap::{Monitor, XCapError};
+use kcapture_core::{CaptureTarget, Error, Frame, MonitorId, MonitorInfo, PixelFormat, Rect};
+use xcap::Monitor;
 
 use crate::{CaptureError, FrameSource, ScreenCapturer, crop};
+
+mod watch;
 
 pub(crate) struct WindowsCapturer;
 
@@ -44,12 +45,44 @@ impl ScreenCapturer for WindowsCapturer {
         }
     }
 
-    fn watch(&self, _target: &CaptureTarget) -> Result<Box<dyn FrameSource>, CaptureError> {
-        Err(Error::Unsupported("윈도우의 연속 화면 수집").into())
+    fn watch(&self, target: &CaptureTarget) -> Result<Box<dyn FrameSource>, CaptureError> {
+        self.watch_at(target, watch::DEFAULT_FPS)
+    }
+
+    fn watch_at(
+        &self,
+        target: &CaptureTarget,
+        max_fps: u32,
+    ) -> Result<Box<dyn FrameSource>, CaptureError> {
+        let (id, region) = match *target {
+            CaptureTarget::Monitor { id } => (id, None),
+            CaptureTarget::Region { monitor, rect } => (monitor, Some(rect)),
+            CaptureTarget::Window { .. } => return Err(Error::Unsupported("창 캡처").into()),
+        };
+        let info = self
+            .monitors()?
+            .into_iter()
+            .find(|m| m.id == id)
+            .ok_or(CaptureError::MonitorNotFound(id))?;
+        let region = region.unwrap_or(Rect {
+            x: 0,
+            y: 0,
+            w: info.width,
+            h: info.height,
+        });
+        let inside = |start: i32, len: u32, max: u32| {
+            u32::try_from(start)
+                .ok()
+                .is_some_and(|s| len > 0 && s.checked_add(len).is_some_and(|end| end <= max))
+        };
+        if !inside(region.x, region.w, info.width) || !inside(region.y, region.h, info.height) {
+            return Err(CaptureError::InvalidRegion);
+        }
+        Ok(Box::new(watch::start(id, region, max_fps)?))
     }
 }
 
-fn failed(e: XCapError) -> CaptureError {
+fn failed(e: impl std::fmt::Display) -> CaptureError {
     CaptureError::Failed(e.to_string())
 }
 

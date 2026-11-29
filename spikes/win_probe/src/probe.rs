@@ -134,6 +134,44 @@ pub fn run() {
     wait_enter();
 }
 
+/// `seconds`초 뒤에 화면의 (`x`, `y`)에 있는 창을 알리고, 윈도우 안에서 그 점을 왼쪽 클릭한다.
+pub fn who(x: i32, y: i32, seconds: u64) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GA_ROOT, GWL_EXSTYLE, GetAncestor, GetClassNameW, GetWindowLongPtrW, GetWindowRect,
+        GetWindowTextW, WindowFromPoint,
+    };
+    // SAFETY: 프로그램 시작 때 한 번 배율 인식 방식을 정한다.
+    let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    thread::sleep(Duration::from_secs(seconds));
+    // SAFETY: 점 아래 창의 정보를 읽기만 한다.
+    unsafe {
+        let hit = WindowFromPoint(POINT { x, y });
+        for (label, window) in [("창", hit), ("맨 위 창", GetAncestor(hit, GA_ROOT))] {
+            let (mut title, mut class) = ([0u16; 128], [0u16; 128]);
+            let t = GetWindowTextW(window, &mut title) as usize;
+            let c = GetClassNameW(window, &mut class) as usize;
+            let mut area = windows::Win32::Foundation::RECT::default();
+            let _ = GetWindowRect(window, &mut area);
+            println!(
+                "{label}: [{}] {} 위치 ({},{})-({},{}) 확장 속성 {:#x}",
+                String::from_utf16_lossy(&title[..t]),
+                String::from_utf16_lossy(&class[..c]),
+                area.left,
+                area.top,
+                area.right,
+                area.bottom,
+                GetWindowLongPtrW(window, GWL_EXSTYLE),
+            );
+        }
+        let _ = SetCursorPos(x, y);
+    }
+    thread::sleep(Duration::from_millis(500));
+    mouse(MOUSEEVENTF_LEFTDOWN, 0);
+    thread::sleep(Duration::from_millis(80));
+    mouse(MOUSEEVENTF_LEFTUP, 0);
+    println!("({x},{y})를 클릭했습니다");
+}
+
 /// FFmpeg 영상 저장 시험만 실행한다. `ffmpeg.exe`와 `ffprobe.exe`가 실행 파일 옆에 있어야 한다.
 pub fn run_video() {
     // SAFETY: 프로그램 시작 때 한 번 배율 인식 방식을 정한다.

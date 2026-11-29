@@ -276,6 +276,8 @@ fn open_windows(
         None,
     )?;
     raise(&bar, bar_at, Some(1))?;
+    overlay_window::pin(&border, info, (0.0, 0.0), screen)?;
+    overlay_window::pin(&bar, info, (left, top), BAR_SIZE)?;
     bar.set_focus()?;
     Ok(())
 }

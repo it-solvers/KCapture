@@ -24,3 +24,12 @@ block2 = "0.6"
 core-graphics = { version = "0.25.0", features = ["highsierra"] }
 foreign-types-shared = "0.3"
 objc2 = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

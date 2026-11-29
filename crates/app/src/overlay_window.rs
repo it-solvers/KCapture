@@ -85,6 +85,11 @@ pub fn raise(
         }
         #[cfg(not(target_os = "macos"))]
         let _ = above_menu_bar;
+        // 윈도우는 이 창들을 화면 수집에서 뺀다. 맥은 수집할 때 앱 전체를 뺀다.
+        #[cfg(windows)]
+        if let Err(e) = target.set_content_protected(true) {
+            eprintln!("창을 캡처에서 빼지 못했습니다: {e}");
+        }
         if let Err(e) = target.set_position(at) {
             eprintln!("창 위치를 맞추지 못했습니다: {e}");
         }
