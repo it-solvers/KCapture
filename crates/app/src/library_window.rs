@@ -11,7 +11,7 @@ use kcapture_core::settings::{Settings, default_config_path, default_save_dir};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-use crate::{gui, notify, tray};
+use crate::{gui, tray};
 
 /// 캡처 목록 창 이름.
 pub const LABEL: &str = "library";
@@ -40,14 +40,13 @@ pub fn open(app: &AppHandle) {
     });
 }
 
-/// 저장 폴더의 파일이 바뀌었다. 열린 목록과 메뉴의 최근 파일을 새로 읽게 한다.
+/// 저장 폴더의 파일이 바뀌었다. 열린 목록을 새로 읽게 한다.
 pub fn changed(app: &AppHandle) {
     if app.get_webview_window(LABEL).is_some()
         && let Err(e) = app.emit_to(LABEL, "library-changed", ())
     {
         eprintln!("캡처 목록에 알리지 못했습니다: {e}");
     }
-    tray::refresh_menu(app);
 }
 
 fn folder() -> Result<PathBuf, String> {
@@ -62,28 +61,6 @@ fn folder() -> Result<PathBuf, String> {
 
 fn file(name: &str) -> Result<PathBuf, String> {
     library::file_path(&folder()?, name).map_err(|e| e.to_string())
-}
-
-/// 최근 파일 이름. 읽지 못하면 비어 있다(목록 화면에서 이유를 알린다).
-pub fn recent_names(count: usize) -> Vec<String> {
-    folder()
-        .ok()
-        .and_then(|f| library::scan(&f).ok())
-        .map(|entries| entries.into_iter().take(count).map(|e| e.name).collect())
-        .unwrap_or_default()
-}
-
-/// 메뉴의 최근 파일을 기본 프로그램으로 연다.
-pub fn open_recent(app: &AppHandle, name: String) {
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let result = file(&name)
-            .and_then(|path| kcapture_platform::open_file(&path).map_err(|e| e.to_string()));
-        if let Err(message) = result {
-            notify::show_message(&app, "파일을 열지 못했습니다", &message);
-            tray::refresh_menu(&app);
-        }
-    });
 }
 
 /// 목록의 한 줄.
@@ -184,15 +161,14 @@ pub fn library_copy(name: String) -> Result<(), String> {
 
 /// 파일 이름을 바꾼다.
 #[tauri::command(async)]
-pub fn library_rename(window: WebviewWindow, name: String, new_name: String) -> Result<(), String> {
+pub fn library_rename(name: String, new_name: String) -> Result<(), String> {
     library::rename(&folder()?, &name, &new_name).map_err(|e| e.to_string())?;
-    tray::refresh_menu(window.app_handle());
     Ok(())
 }
 
 /// 파일들을 휴지통으로 옮긴다. 일부가 실패하면 나머지는 옮기고 실패 이유를 돌려준다.
 #[tauri::command(async)]
-pub fn library_trash(window: WebviewWindow, names: Vec<String>) -> Result<(), String> {
+pub fn library_trash(names: Vec<String>) -> Result<(), String> {
     let folder = folder()?;
     let failures: Vec<String> = names
         .iter()
@@ -203,7 +179,6 @@ pub fn library_trash(window: WebviewWindow, names: Vec<String>) -> Result<(), St
                 .err()
         })
         .collect();
-    tray::refresh_menu(window.app_handle());
     match failures.first() {
         None => Ok(()),
         Some(first) => Err(format!("{}개를 옮기지 못했습니다. {first}", failures.len())),

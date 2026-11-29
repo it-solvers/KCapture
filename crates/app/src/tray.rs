@@ -86,10 +86,6 @@ const HIDDEN_KEYS: [(Action, &str); 1] = [(Action::Pause, "녹화 일시정지·
 const CANCEL_ID: &str = "cancel-record";
 /// 앱이 켜진 뒤 남은 녹화를 묻기까지 기다리는 시간.
 const RECOVERY_DELAY: Duration = Duration::from_secs(2);
-/// 메뉴에 보여 주는 최근 파일 수.
-const RECENT: usize = 2;
-const RECENT_PREFIX: &str = "recent:";
-
 /// 영역 선택 캡처를 시작한다. 목록 화면의 단추에서 쓴다.
 pub fn start_region(app: &AppHandle) {
     perform(app, Action::Region);
@@ -98,24 +94,6 @@ pub fn start_region(app: &AppHandle) {
 /// 녹화할 영역을 고른다. 목록 화면의 단추에서 쓴다.
 pub fn start_record(app: &AppHandle) {
     perform(app, Action::Record);
-}
-
-/// 최근 파일 목록이 바뀌었으므로 메뉴를 다시 만든다.
-pub fn refresh_menu(app: &AppHandle) {
-    if app.tray_by_id("main").is_none() {
-        return;
-    }
-    let keys = match default_config_path().and_then(|p| Settings::load(&p)) {
-        Ok(settings) => settings.hotkeys,
-        // 설정을 읽지 못하면 메뉴를 그대로 둔다. 이유는 설정을 여는 곳에서 알린다.
-        Err(e) => {
-            eprintln!("{e}");
-            return;
-        }
-    };
-    if let Err(e) = set_menu(app, &keys) {
-        eprintln!("메뉴를 고치지 못했습니다: {e}");
-    }
 }
 
 /// 캡처가 겹쳐 실행되지 않게 한다.
@@ -208,14 +186,6 @@ fn build_menu(app: &AppHandle, keys: &HotkeySettings) -> tauri::Result<Menu<taur
         // 단축키 표기가 잘못돼도 메뉴는 보여 준다. 잘못된 값은 등록할 때 알린다.
         let item = item(action.hotkey(keys)).or_else(|_| item(None))?;
         menu.append(&item)?;
-        // 목록 항목 아래에 최근 파일을 보여 준다. 누르면 기본 프로그램으로 연다.
-        if action == Action::Library {
-            for name in library_window::recent_names(RECENT) {
-                let id = format!("{RECENT_PREFIX}{name}");
-                let text = format!("    {name}");
-                menu.append(&MenuItem::with_id(app, id, text, true, None::<&str>)?)?;
-            }
-        }
     }
     Ok(menu)
 }
@@ -483,10 +453,6 @@ pub fn setup(app: &mut App) -> anyhow::Result<()> {
         .tooltip("K캡처")
         .menu(&build_menu(app.handle(), &settings.hotkeys)?)
         .on_menu_event(|app, event| {
-            if let Some(name) = event.id().0.strip_prefix(RECENT_PREFIX) {
-                library_window::open_recent(app, name.to_owned());
-                return;
-            }
             if event.id() == CANCEL_ID {
                 record_window::send(app, RecordCommand::Stop);
                 return;
