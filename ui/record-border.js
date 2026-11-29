@@ -6,6 +6,15 @@ const { invoke } = window.__TAURI__.core;
 const appWindow = window.__TAURI__.webviewWindow.getCurrentWebviewWindow();
 const region = document.getElementById('region');
 
+// 저작권 보호 영상 안내는 시작 전에만 영역 위에 둔다. 자리가 없거나 조작 단추가 영역 위에
+// 있으면 안쪽 위에 둔다. 크기·커서 창이 열려 있으면 그 창을 가리지 않게 감춘다.
+const drm = document.getElementById('drm');
+// 조작 단추 창의 높이와 영역과의 사이(record_window.rs와 같은 값).
+const BAR_ROOM = 90;
+const NOTICE_GAP = 14;
+let waiting = false;
+let panelOpen = false;
+
 const leader = document.getElementById('leader');
 const number = document.getElementById('number');
 const sweep = document.getElementById('sweep');
@@ -31,6 +40,19 @@ function render(progress) {
   region.classList.toggle('waiting', ['waiting', 'countdown'].includes(progress.phase));
   region.classList.toggle('editable', progress.phase === 'waiting');
   region.classList.toggle('paused', progress.paused);
+  waiting = progress.phase === 'waiting';
+  placeNotice();
+}
+
+function placeNotice() {
+  drm.hidden = !waiting || panelOpen;
+  if (drm.hidden) return;
+  const [x, y, w, h] = area;
+  const { offsetWidth: width, offsetHeight: height } = drm;
+  const barAbove = y + h + BAR_ROOM > innerHeight && y >= BAR_ROOM;
+  const above = y - NOTICE_GAP - height;
+  drm.style.left = `${Math.max(4, Math.min(x + (w - width) / 2, innerWidth - width - 4))}px`;
+  drm.style.top = `${above >= 4 && !barAbove ? above : y + NOTICE_GAP}px`;
 }
 
 const MIN_SIDE = 40;
@@ -42,6 +64,7 @@ function place(next) {
   Object.assign(region.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
   // 안내의 너비는 영역에 맞춘다.
   leader.style.setProperty('--text', `${Math.max(Math.min(w - 24, 520), 260)}px`);
+  placeNotice();
 }
 
 // 끈 거리만큼 바꾼 영역. 화면을 벗어나지 않고 너무 작아지지 않게 한다.
@@ -84,6 +107,10 @@ region.addEventListener('pointerdown', (down) => {
 appWindow.listen('record-progress', (event) => render(event.payload));
 // 크기 창에서 바꾼 영역.
 appWindow.listen('record-region', (event) => place(event.payload));
+appWindow.listen('record-panel', (event) => {
+  panelOpen = event.payload;
+  placeNotice();
+});
 invoke('record_view').then((view) => {
   place(view.region);
   render(view.progress);

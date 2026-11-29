@@ -353,7 +353,7 @@ async function start() {
     $('save-hint').textContent = 'Space 또는 Enter 시작';
   }
   if (info.purpose === 'record') {
-    $('hint').replaceChildren(Object.assign(document.createElement('b'), { textContent: '끌어서 녹화할 영역을 고르세요' }), ' · 놓으면 녹화 준비 · Esc 취소');
+    $('hint').replaceChildren(Object.assign(document.createElement('b'), { textContent: '끌어서 녹화할 영역을 고르세요' }), ' · 놓으면 녹화 준비 · Esc 취소 · 넷플릭스 등 저작권 보호 영상은 검게 나옵니다');
   }
   placeInfo(null);
   $('cards').replaceChildren(...info.monitors.map((m) => {

@@ -805,7 +805,8 @@ fn toggle_panel(
     size: (f64, f64),
 ) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(label) {
-        return window.destroy().map_err(|e| e.to_string());
+        window.destroy().map_err(|e| e.to_string())?;
+        return tell_panel(app, false);
     }
     if progress(app).is_none_or(|p| p.phase != Phase::Waiting) {
         return Ok(());
@@ -850,7 +851,13 @@ fn toggle_panel(
     raise(&window, place, Some(2)).map_err(|e| e.to_string())?;
     // `raise`는 창을 숨긴 채 옮기므로 다시 보이게 한다.
     overlay_window::swap(app, Vec::new(), [label, BAR]);
-    Ok(())
+    tell_panel(app, true)
+}
+
+/// 테두리 창에 크기·커서 창이 열렸는지 알린다. 열려 있으면 안내가 그 창을 가리지 않게 감춘다.
+fn tell_panel(app: &AppHandle, open: bool) -> Result<(), String> {
+    app.emit_to(BORDER, "record-panel", open)
+        .map_err(|e| e.to_string())
 }
 
 /// 열린 창을 `region` 곁의 단추를 기준으로 놓는다.
