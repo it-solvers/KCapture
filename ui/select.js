@@ -63,7 +63,8 @@ function render(view) {
   $('rect').hidden = !rect;
   $('label').hidden = !rect;
   $('dim').hidden = !!rect;
-  $('place-hint').toggleAttribute('hidden', !(view.fixed && !view.locked));
+  // 녹화는 안내 글을 통째로 바꾸므로 이 글이 없다.
+  $('place-hint')?.toggleAttribute('hidden', !(view.fixed && !view.locked));
   if (view.reduced) showMessage('모니터보다 커서 모니터 크기로 줄였습니다');
   if (!rect) {
     placeInfo(null);
