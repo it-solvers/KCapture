@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use kcapture_capture::{thumbnail, to_bmp};
 use kcapture_core::Frame;
-use kcapture_core::file_name::numbered_file_name;
+use kcapture_core::file_name::candidate_file_name;
 use kcapture_core::settings::Settings;
 use kcapture_record::{find_ffmpeg, recover};
 use serde::Serialize;
@@ -390,12 +390,12 @@ fn writable(folder: &Path) -> bool {
     made
 }
 
-/// `wanted`가 비어 있으면 그대로, 이미 있으면 번호를 붙인 파일.
+/// `wanted`가 비어 있으면 그대로, 이미 있으면 다른 이름의 파일.
 fn free_output(wanted: &Path) -> Option<PathBuf> {
     let folder = wanted.parent()?;
     let stem = wanted.file_stem()?.to_str()?;
     (1..10_000)
-        .map(|number| folder.join(numbered_file_name(stem, number, "mp4")))
+        .map(|number| folder.join(candidate_file_name(stem, number, "mp4")))
         .find(|path| !path.exists())
 }
 

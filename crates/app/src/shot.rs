@@ -132,6 +132,7 @@ pub fn now() -> LocalTime {
         day: now.day(),
         hour: now.hour(),
         minute: now.minute(),
+        second: now.second(),
     }
 }
 
@@ -147,6 +148,7 @@ mod tests {
         day: 28,
         hour: 9,
         minute: 5,
+        second: 7,
     };
 
     #[test]
@@ -159,7 +161,7 @@ mod tests {
 
         let frame = grab(&capturer, Some(2)).unwrap();
         let path = save_frame(&frame, &settings, &ShotOptions::default(), TIME).unwrap();
-        assert_eq!(path, dir.join("캡처_2026-11-28_09-05.png"));
+        assert_eq!(path, dir.join("캡처_2026-11-28_09-05-07.png"));
         assert_eq!((frame.width(), frame.height()), (6, 5));
         assert!(path.is_file());
         std::fs::remove_dir_all(&dir).unwrap();

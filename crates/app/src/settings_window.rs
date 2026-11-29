@@ -2,7 +2,7 @@
 
 use std::str::FromStr;
 
-use kcapture_core::file_name::{CaptureKind, file_stem, numbered_file_name};
+use kcapture_core::file_name::{CaptureKind, candidate_file_name, file_stem};
 use kcapture_core::settings::{
     HotkeySettings, ImageFormat, SettingChange, Settings, default_config_path, default_save_dir,
 };
@@ -170,7 +170,7 @@ fn view(app: &AppHandle, settings: Settings) -> Result<SettingsView, String> {
     );
     Ok(SettingsView {
         folder,
-        preview: numbered_file_name(&stem, 1, extension),
+        preview: candidate_file_name(&stem, 1, extension),
         hotkeys: hotkey_views(&settings.hotkeys, &tray::failed_hotkeys(app)),
         version: env!("CARGO_PKG_VERSION"),
         microphone_supported: kcapture_audio::microphone_supported(),

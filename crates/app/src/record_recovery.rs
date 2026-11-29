@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use kcapture_core::file_name::numbered_file_name;
+use kcapture_core::file_name::candidate_file_name;
 use kcapture_core::settings::{Settings, default_config_path, default_save_dir};
 use kcapture_record::{find_ffmpeg, recover, temp_path};
 use tauri::AppHandle;
@@ -37,7 +37,7 @@ fn leftovers(save_folder: &Path) -> Vec<(PathBuf, u64)> {
 fn recovered_path(folder: &Path, temp: &Path) -> Option<PathBuf> {
     let stem = format!("{}_복구", temp.file_stem()?.to_str()?);
     (1..10_000)
-        .map(|number| folder.join(numbered_file_name(&stem, number, "mp4")))
+        .map(|number| folder.join(candidate_file_name(&stem, number, "mp4")))
         .find(|path| !path.exists())
 }
 

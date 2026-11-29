@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use kcapture_capture::{ScreenCapturer, system_capturer};
-use kcapture_core::file_name::{CaptureKind, file_stem, numbered_file_name};
+use kcapture_core::file_name::{CaptureKind, candidate_file_name, file_stem};
 use kcapture_core::settings::{Settings, default_config_path, default_save_dir};
 use kcapture_core::{CaptureTarget, MonitorInfo, Rect};
 use kcapture_record::{
@@ -436,7 +436,7 @@ fn options(settings: &Settings, ffmpeg: PathBuf) -> anyhow::Result<Options> {
     );
     let (temp, output) = (1..10_000)
         .map(|number| {
-            let name = numbered_file_name(&stem, number, "mp4");
+            let name = candidate_file_name(&stem, number, "mp4");
             let temp = temp_path(&folder, name.trim_end_matches(".mp4"));
             (temp, folder.join(name))
         })

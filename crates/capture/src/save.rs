@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::{ExtendedColorType, ImageEncoder};
-use kcapture_core::file_name::numbered_file_name;
+use kcapture_core::file_name::candidate_file_name;
 use kcapture_core::settings::ImageFormat;
 use kcapture_core::{Frame, PixelFormat};
 
@@ -36,7 +36,7 @@ pub enum SaveError {
 
 /// 프레임을 `dir`에 새 파일로 저장하고 경로를 돌려준다.
 ///
-/// 폴더가 없으면 만든다. 기존 파일은 덮어쓰지 않고 `_2`부터 번호를 붙인다.
+/// 폴더가 없으면 만든다. 기존 파일은 덮어쓰지 않고 이름의 시각을 1초씩 뒤로 민다.
 pub fn save_new(
     frame: &Frame,
     dir: &Path,
@@ -136,7 +136,7 @@ fn write_new(
     };
     fs::create_dir_all(dir).map_err(|e| io_error(dir, e))?;
     for number in 1..=MAX_NUMBER {
-        let path = dir.join(numbered_file_name(stem, number, extension));
+        let path = dir.join(candidate_file_name(stem, number, extension));
         let file = match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
