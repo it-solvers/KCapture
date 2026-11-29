@@ -6,8 +6,10 @@ use std::time::Instant;
 
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", windows, test))]
 mod resample;
+#[cfg(windows)]
+mod windows;
 
 /// 1초의 표본 수(채널마다).
 pub const RATE: u32 = 48_000;
@@ -48,6 +50,24 @@ pub fn system_audio() -> Result<Box<dyn AudioSource>, AudioError> {
     macos::start()
 }
 
+/// 컴퓨터 소리를 녹음하기 시작한다. 기본 출력 장치로 나가는 소리를 되받는다(루프백).
+#[cfg(windows)]
+pub fn system_audio() -> Result<Box<dyn AudioSource>, AudioError> {
+    windows::start_system()
+}
+
+/// 윈도우 설정에서 고른 기본 마이크를 녹음하기 시작한다.
+#[cfg(windows)]
+pub fn microphone() -> Result<Box<dyn AudioSource>, AudioError> {
+    windows::start_microphone()
+}
+
+/// 마이크를 녹음할 수 있는지 여부.
+#[cfg(windows)]
+pub fn microphone_supported() -> bool {
+    true
+}
+
 /// 시스템 설정에서 고른 기본 마이크를 녹음하기 시작한다. 마이크 권한이 필요하다.
 #[cfg(target_os = "macos")]
 pub fn microphone() -> Result<Box<dyn AudioSource>, AudioError> {
@@ -61,19 +81,19 @@ pub fn microphone_supported() -> bool {
 }
 
 /// 마이크. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn microphone() -> Result<Box<dyn AudioSource>, AudioError> {
     Err(AudioError::Unsupported)
 }
 
 /// 마이크 지원 여부. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn microphone_supported() -> bool {
     false
 }
 
 /// 컴퓨터 소리. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn system_audio() -> Result<Box<dyn AudioSource>, AudioError> {
     Err(AudioError::Unsupported)
 }

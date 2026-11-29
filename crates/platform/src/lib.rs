@@ -13,6 +13,8 @@ mod power;
 mod safety;
 mod shortcut;
 mod trash;
+#[cfg(windows)]
+mod win_monitors;
 
 pub use clipboard::{ClipboardError, copy_image};
 pub use console::attach_parent_console;
@@ -25,8 +27,8 @@ pub use permissions::{Permission, is_granted, open_permission_settings};
 pub use pointer::{InputError, pointer_position, scroll_down, warp_pointer};
 pub use power::KeepAwake;
 pub use safety::{
-    DisplayState, ask, display_state, free_space, guard_quit, is_asking, screen_unavailable,
-    set_sudden_termination,
+    DisplayState, OS_ASKS_BEFORE_QUIT, ask, display_state, free_space, guard_quit, is_asking,
+    screen_unavailable, set_sudden_termination,
 };
 pub use shortcut::{is_system_capture_shortcut, shortcut_label};
 pub use trash::{TrashError, move_to_trash};

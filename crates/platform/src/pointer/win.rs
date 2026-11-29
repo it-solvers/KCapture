@@ -1,8 +1,5 @@
-use windows::Win32::Foundation::{LPARAM, POINT, RECT};
-use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorFromPoint,
-};
-use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::Foundation::{POINT, RECT};
+use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput,
 };
@@ -10,25 +7,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetCursorPos,
     SystemParametersInfoW,
 };
-use windows::core::BOOL;
 
 use super::InputError;
+use crate::win_monitors::{self, scale_of};
 
-/// 배율 1의 DPI(1인치의 점 수).
-const BASE_DPI: f64 = 96.0;
 /// 윈도우에서 휠을 한 칸 돌릴 때 움직이는 줄 수의 기본값.
 const DEFAULT_LINES: u32 = 3;
-
-fn scale_of(monitor: HMONITOR) -> f64 {
-    let (mut x, mut y) = (0, 0);
-    // SAFETY: 받은 모니터 손잡이와 값을 돌려받을 두 변수를 넘긴다.
-    let read = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y) };
-    if read.is_ok() && x > 0 {
-        f64::from(x) / BASE_DPI
-    } else {
-        1.0
-    }
-}
 
 /// 지금 마우스 위치(화면 좌표).
 pub fn pointer_position() -> Result<(f64, f64), InputError> {
@@ -38,35 +22,6 @@ pub fn pointer_position() -> Result<(f64, f64), InputError> {
     // SAFETY: 점 하나로 가장 가까운 모니터를 찾는다.
     let scale = scale_of(unsafe { MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST) });
     Ok((f64::from(at.x) / scale, f64::from(at.y) / scale))
-}
-
-unsafe extern "system" fn collect(
-    monitor: HMONITOR,
-    _: HDC,
-    area: *mut RECT,
-    list: LPARAM,
-) -> BOOL {
-    // SAFETY: `monitors`가 넘긴 목록의 주소이고, 열거가 끝날 때까지 살아 있다. `area`는 윈도우가
-    // 준 모니터의 위치다.
-    unsafe {
-        let list = &mut *(list.0 as *mut Vec<(RECT, f64)>);
-        if let Some(area) = area.as_ref() {
-            list.push((*area, scale_of(monitor)));
-        }
-    }
-    true.into()
-}
-
-/// 모니터마다의 (실제 픽셀 위치, 배율).
-fn monitors() -> Vec<(RECT, f64)> {
-    let mut list: Vec<(RECT, f64)> = Vec::new();
-    // SAFETY: 열거하는 동안에만 목록의 주소를 쓴다.
-    let done =
-        unsafe { EnumDisplayMonitors(None, None, Some(collect), LPARAM(&raw mut list as isize)) };
-    if !done.as_bool() {
-        list.clear();
-    }
-    list
 }
 
 /// 화면 좌표 `point`의 실제 픽셀 위치. 어느 모니터에도 없으면 `None`.
@@ -83,7 +38,11 @@ fn physical(monitors: &[(RECT, f64)], point: (f64, f64)) -> Option<(i32, i32)> {
 
 /// 마우스를 화면 좌표 `point`로 옮긴다.
 pub fn warp_pointer(point: (f64, f64)) -> Result<(), InputError> {
-    let (x, y) = physical(&monitors(), point).ok_or(InputError("옮길 위치가 화면 밖입니다"))?;
+    let list: Vec<(RECT, f64)> = win_monitors::all()
+        .iter()
+        .map(|m| (m.area, m.scale))
+        .collect();
+    let (x, y) = physical(&list, point).ok_or(InputError("옮길 위치가 화면 밖입니다"))?;
     // SAFETY: 화면 안의 좌표를 넘긴다.
     unsafe { SetCursorPos(x, y) }.map_err(|_| InputError("마우스를 옮길 수 없습니다"))
 }

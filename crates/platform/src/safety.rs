@@ -1,5 +1,6 @@
 //! 녹화를 지키는 데 필요한 OS 기능: 남은 저장 공간, 화면 상태, 질문 창, 종료 가로채기.
 
+#[cfg(not(windows))]
 use std::path::Path;
 
 /// 화면 하나의 지금 상태. 녹화 중에 값이 달라지면 연결이나 해상도가 바뀐 것이다.
@@ -28,8 +29,18 @@ pub fn free_space(path: &Path) -> Option<u64> {
     Some(u64::from(stats.f_bavail).saturating_mul(u64::from(stats.f_frsize)))
 }
 
+#[cfg(windows)]
+mod win;
+
+#[cfg(windows)]
+pub use win::{ask, display_state, free_space, guard_quit, is_asking, screen_unavailable};
+
+/// OS가 끄기 전에 스스로 사용자에게 묻는지 여부. 참이면 프로그램은 질문 창을 띄우지 않고 끄기를
+/// 멈추기만 한다. 윈도우의 끄기 화면은 프로그램의 창을 가리고 "취소/강제 종료"를 직접 묻는다.
+pub const OS_ASKS_BEFORE_QUIT: bool = cfg!(windows);
+
 /// 남은 공간. 이 운영체제에서는 아직 확인하지 않는다.
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 pub fn free_space(_path: &Path) -> Option<u64> {
     None
 }
@@ -260,7 +271,7 @@ pub fn is_asking() -> bool {
 }
 
 /// 질문 창 여부. 이 운영체제에서는 질문 창이 없다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn is_asking() -> bool {
     false
 }
@@ -280,25 +291,25 @@ pub fn set_sudden_termination(allowed: bool) {
 }
 
 /// 화면 상태. 이 운영체제에서는 아직 확인하지 않는다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn display_state(_id: u32) -> Option<DisplayState> {
     None
 }
 
 /// 화면 사용 가능 여부. 이 운영체제에서는 아직 확인하지 않는다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn screen_unavailable(_id: u32) -> bool {
     false
 }
 
 /// 질문 창. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn ask(_title: &str, _message: &str, _buttons: &[&str]) -> Option<usize> {
     None
 }
 
 /// 종료 가로채기. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn guard_quit(_answer: Box<dyn Fn(bool) -> bool + Send + Sync>) -> bool {
     false
 }

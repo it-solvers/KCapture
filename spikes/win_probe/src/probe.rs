@@ -172,6 +172,56 @@ pub fn who(x: i32, y: i32, seconds: u64) {
     println!("({x},{y})를 클릭했습니다");
 }
 
+/// `seconds`초 뒤에 6초 동안 997Hz 시험음을 내며 마우스를 (200,200)~(600,450)에서 움직이고 두 번
+/// 누른다. 녹화 시험에 쓴다.
+pub fn act(seconds: u64) {
+    // SAFETY: 프로그램 시작 때 한 번 배율 인식 방식을 정한다.
+    let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    thread::sleep(Duration::from_secs(seconds));
+    let player = tone_player(997.0);
+    if let Err(e) = &player {
+        println!("시험음을 내지 못했습니다: {e}");
+    }
+    for step in 0..120 {
+        let t = f64::from(step) / 120.0;
+        // SAFETY: 화면 안의 좌표로 커서를 옮긴다.
+        unsafe {
+            let _ = SetCursorPos(200 + (400.0 * t) as i32, 200 + (250.0 * t) as i32);
+        }
+        if step == 40 || step == 80 {
+            mouse(MOUSEEVENTF_LEFTDOWN, 0);
+            thread::sleep(Duration::from_millis(80));
+            mouse(MOUSEEVENTF_LEFTUP, 0);
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    drop(player);
+}
+
+/// 기본 출력 장치로 `frequency` 시험음을 낸다. 돌려받은 값을 버리면 멈춘다.
+fn tone_player(frequency: f64) -> Res<cpal::Stream> {
+    let host = cpal::default_host();
+    let device = host.default_output_device().ok_or("출력 장치 없음")?;
+    let config = device.default_output_config()?;
+    let rate = f64::from(config.sample_rate().0);
+    let channels = usize::from(config.channels()).max(1);
+    let mut phase = 0u64;
+    let player = device.build_output_stream(
+        &config.into(),
+        move |out: &mut [f32], _: &_| {
+            for frame in out.chunks_mut(channels) {
+                let angle = std::f64::consts::TAU * frequency * phase as f64 / rate;
+                frame.fill(angle.sin() as f32 * 0.15);
+                phase += 1;
+            }
+        },
+        |e| eprintln!("소리 오류: {e}"),
+        None,
+    )?;
+    player.play()?;
+    Ok(player)
+}
+
 /// FFmpeg 영상 저장 시험만 실행한다. `ffmpeg.exe`와 `ffprobe.exe`가 실행 파일 옆에 있어야 한다.
 pub fn run_video() {
     // SAFETY: 프로그램 시작 때 한 번 배율 인식 방식을 정한다.

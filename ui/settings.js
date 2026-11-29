@@ -68,7 +68,7 @@ function microphoneRow(on) {
   control.disabled = !supported;
   const where = window.WIN ? 'Windows 설정의 시스템 > 소리 > 입력' : '시스템 설정의 사운드 > 입력';
   let desc = `내 목소리를 함께 녹음합니다. ${where}에서 고른 마이크를 쓰며, 스피커 소리가 다시 들어가지 않게 헤드폰을 권합니다`;
-  if (!supported) desc = window.WIN ? '윈도우의 마이크 녹음은 아직 준비 중입니다' : '마이크 녹음은 macOS 15 이상에서 쓸 수 있습니다';
+  if (!supported) desc = '마이크 녹음은 macOS 15 이상에서 쓸 수 있습니다';
   else if (on && !view.microphone_allowed) desc = '마이크 권한을 허용해야 녹음됩니다. 껐다가 다시 켜면 허용 안내나 시스템 설정이 열립니다';
   return row('마이크 녹음', desc, control);
 }

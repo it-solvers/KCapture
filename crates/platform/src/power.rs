@@ -1,5 +1,11 @@
 //! 녹화하는 동안 컴퓨터와 화면이 스스로 잠들지 않게 한다.
 
+#[cfg(windows)]
+use windows::Win32::System::Power::{
+    ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, EXECUTION_STATE,
+    SetThreadExecutionState,
+};
+
 #[cfg(target_os = "macos")]
 use objc2::rc::{Retained, autoreleasepool};
 #[cfg(target_os = "macos")]
@@ -16,11 +22,14 @@ const USER_INITIATED: u64 = 0x00FF_FFFF;
 
 /// 살아 있는 동안 입력이 없어도 컴퓨터가 잠자기에 들어가거나 화면이 꺼지지 않게 한다.
 ///
-/// 사용자가 직접 재우거나 노트북 뚜껑을 닫아서 생기는 잠자기는 막지 않는다. macOS가 아니면
-/// 아무것도 하지 않는다.
+/// 사용자가 직접 재우거나 노트북 뚜껑을 닫아서 생기는 잠자기는 막지 않는다. 윈도우의 요청은
+/// 스레드에 매이므로 만든 스레드에서 버려야 한다.
 pub struct KeepAwake {
     #[cfg(target_os = "macos")]
     activity: Retained<AnyObject>,
+    // 다른 스레드로 넘길 수 없게 한다.
+    #[cfg(windows)]
+    _thread: std::marker::PhantomData<*const ()>,
 }
 
 impl KeepAwake {
@@ -45,10 +54,34 @@ impl KeepAwake {
         Self { activity }
     }
 
+    /// 잠자기를 막기 시작한다. 윈도우는 이유를 남기지 않는다.
+    #[cfg(windows)]
+    pub fn new(_reason: &str) -> Self {
+        request(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
+        Self {
+            _thread: std::marker::PhantomData,
+        }
+    }
+
     /// 이 운영체제에서는 아직 막지 않는다.
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     pub fn new(_reason: &str) -> Self {
         Self {}
+    }
+}
+
+#[cfg(windows)]
+fn request(state: EXECUTION_STATE) {
+    // SAFETY: 값 하나를 받아 이 스레드의 전원 요청을 바꾼다.
+    if unsafe { SetThreadExecutionState(state) }.0 == 0 {
+        eprintln!("잠자기 막기 요청이 거절되었습니다");
+    }
+}
+
+#[cfg(windows)]
+impl Drop for KeepAwake {
+    fn drop(&mut self) {
+        request(ES_CONTINUOUS);
     }
 }
 

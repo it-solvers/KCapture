@@ -367,19 +367,25 @@ fn update_recording(app: &AppHandle) -> tauri::Result<()> {
         let (icon, template) = if started == Some(true) {
             (include_bytes!("../icons/tray-record.png").as_slice(), false)
         } else {
-            (include_bytes!("../icons/tray.png").as_slice(), true)
+            (TRAY_ICON, true)
         };
         tray.set_icon(Some(Image::from_bytes(icon)?))?;
         tray.set_icon_as_template(template)?;
         set_menu(app, &current_keys())?;
     }
-    // 메뉴 막대에는 남은 수나 녹화 시간을 보여 준다.
+    // 메뉴 막대에는 남은 수나 녹화 시간을 보여 준다. 윈도우는 아이콘 옆에 글을 둘 수 없어
+    // 마우스를 올리면 보이게 한다.
     let time = progress.and_then(|p| match p.phase {
         Phase::Waiting => None,
         Phase::Countdown => Some(p.count.to_string()),
         Phase::Recording | Phase::Saving => Some(clock(p.seconds)),
     });
     tray.set_title(Some(time.as_deref().unwrap_or("")))?;
+    #[cfg(windows)]
+    tray.set_tooltip(Some(match &time {
+        Some(time) => format!("K캡처 {time}"),
+        None => "K캡처".to_owned(),
+    }))?;
     if let (Some(progress), Some(state)) = (progress, app.try_state::<RecordingTray>())
         && let Some(menu) = state
             .0

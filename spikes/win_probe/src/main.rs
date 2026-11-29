@@ -22,6 +22,8 @@ fn main() {
             args.get(2).and_then(|v| v.parse().ok()).unwrap_or(0),
             args.get(3).and_then(|v| v.parse().ok()).unwrap_or(10),
         ),
+        // `act 초`는 기다린 뒤 시험음을 내며 마우스를 움직이고 누른다.
+        Some("act") => probe::act(args.get(1).and_then(|v| v.parse().ok()).unwrap_or(10)),
         _ => probe::run(),
     }
 }

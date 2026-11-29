@@ -217,6 +217,10 @@ pub fn allow_system_quit(app: &AppHandle, system: bool) -> bool {
     let Some(progress) = progress(app).filter(|p| p.phase == Phase::Recording) else {
         return true;
     };
+    // 윈도우는 끄기를 멈추기만 하면 OS가 사용자에게 묻는다.
+    if system && kcapture_platform::OS_ASKS_BEFORE_QUIT {
+        return false;
+    }
     if !system {
         // 끝내기로 답하면 녹화 작업이 저장을 마친 뒤 스스로 프로그램을 끝낸다.
         request_quit(app);
@@ -359,6 +363,8 @@ fn open_windows(
     // 화면에 그리는 커서가 버튼과 메뉴 위에도 보이도록 맨 위에 둔다. 클릭은 아래로 넘어간다.
     raise(&border, origin, Some(TOP_LAYER))?;
     raise(&bar, at, Some(1))?;
+    overlay_window::pin(&border, info, (0.0, 0.0), screen)?;
+    overlay_window::pin(&bar, info, (left, top), BAR_SIZE)?;
     Ok(())
 }
 
