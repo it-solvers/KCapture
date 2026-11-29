@@ -104,7 +104,6 @@ pub fn run(mode: Mode) -> anyhow::Result<()> {
             select::set_mode,
             select::save_preset,
             select::confirm,
-            select::confirm_scroll,
             select::confirm_record,
             record_window::record_view,
             record_window::record_region,

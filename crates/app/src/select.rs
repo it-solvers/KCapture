@@ -448,8 +448,7 @@ pub fn confirm(
 }
 
 /// 고른 영역으로 스크롤 캡처를 시작한다.
-#[tauri::command]
-pub fn confirm_scroll(
+fn confirm_scroll(
     app: AppHandle,
     window: WebviewWindow,
     selecting: State<'_, Selecting>,

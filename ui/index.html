@@ -21,30 +21,31 @@
 
   <div id="dock">
     <div id="message" class="pill" role="alert" hidden></div>
-    <div id="fixed-bar" class="bar" hidden>
-      <label>가로<input id="width" inputmode="numeric" value="1280"></label>
-      <span>×</span>
-      <label>세로<input id="height" inputmode="numeric" value="720"></label>
-      <span>픽셀</span>
-      <span class="divider"></span>
-      <span>프리셋</span>
-      <span id="presets"></span>
-      <button id="save-preset" class="dashed" type="button">+ 현재 크기 저장</button>
-    </div>
     <div id="actions" class="bar" hidden>
-      <button id="shot" type="button"><span aria-hidden="true">📷</span> 스크린샷</button>
-      <button id="scroll" type="button">스크롤 캡처</button>
-      <button id="record" type="button">● 영상 녹화</button>
-      <button id="quit" type="button" title="취소 (Esc)" aria-label="취소">✕</button>
+      <button id="shot" class="primary" type="button">스크린샷</button>
+      <button id="size" type="button" title="캡처할 크기 고르기" aria-expanded="false" hidden>크기</button>
+      <button id="quit" class="x" type="button" title="취소 (Esc)" aria-label="취소">✕</button>
+    </div>
+    <div id="size-panel" role="group" aria-label="캡처 크기" hidden>
+      <header>캡처 크기<button id="size-close" type="button">닫기</button></header>
+      <div class="line">
+        <label>가로<input id="width" inputmode="numeric" value="1280"></label>
+        <span>×</span>
+        <label>세로<input id="height" inputmode="numeric" value="720"></label>
+        <span>픽셀</span>
+      </div>
+      <span>프리셋</span>
+      <div id="presets" class="line"></div>
+      <div class="line"><button id="save-preset" class="dashed" type="button">+ 현재 크기 저장</button></div>
     </div>
   </div>
 
   <div id="chooser" hidden>
     <h1>캡처할 모니터를 고르세요</h1>
     <div id="cards"></div>
-    <div class="actions">
-      <button id="chooser-cancel" type="button">취소 (Esc)</button>
-      <button id="chooser-ok" type="button" class="primary">이 모니터 캡처 (Space · Enter)</button>
+    <div class="bar">
+      <button id="chooser-ok" class="primary" type="button">이 모니터 캡처 (Space · Enter)</button>
+      <button id="chooser-cancel" class="x" type="button" title="취소 (Esc)" aria-label="취소">✕</button>
     </div>
     <p>키보드 숫자로도 고를 수 있습니다</p>
   </div>

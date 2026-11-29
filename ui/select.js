@@ -98,12 +98,18 @@ function placeDock(box) {
   const shown = Boolean(box) && !dragging && !(state.fixed && !state.locked)
     && info?.purpose !== 'record';
   $('actions').hidden = !shown;
-  $('fixed-bar').hidden = !(shown && state.fixed);
+  $('size').hidden = !state.fixed;
+  // 틀이 다시 마우스를 따라가면 크기 창은 닫는다.
+  if (state.fixed && !state.locked) sizeOpen = false;
   // 크기를 입력하는 동안에는 입력칸이 달아나지 않게 자리를 지킨다.
-  if (shown && dock.classList.contains('near') && document.activeElement?.tagName === 'INPUT') return;
+  if (shown && dock.classList.contains('near') && document.activeElement?.tagName === 'INPUT') {
+    showSizePanel();
+    return;
+  }
   dock.classList.toggle('near', shown);
   if (!shown) {
     dock.removeAttribute('style');
+    showSizePanel();
     return;
   }
   const gap = 10;
@@ -124,6 +130,26 @@ function placeDock(box) {
     }
   }
   Object.assign(dock.style, { left: `${left}px`, top: `${top}px` });
+  showSizePanel();
+}
+
+// 크기 창은 단추 줄 아래에 펴고, 자리가 없으면 위에 편다. 단추 줄은 움직이지 않는다.
+let sizeOpen = false;
+
+function showSizePanel() {
+  const panel = $('size-panel');
+  const shown = sizeOpen && state.fixed && !$('actions').hidden;
+  panel.hidden = !shown;
+  $('size').setAttribute('aria-expanded', String(shown));
+  if (!shown) return;
+  const bar = $('actions').getBoundingClientRect();
+  panel.classList.toggle('up', bar.bottom + 6 + panel.offsetHeight > window.innerHeight);
+}
+
+function openSize(open) {
+  sizeOpen = open;
+  if (!open) document.activeElement?.blur();
+  showSizePanel();
 }
 
 // 크기 표시와 키 안내를 한 줄로 놓는다. 영역 위에 자리가 없으면 영역 안쪽 위에,
@@ -247,7 +273,9 @@ document.addEventListener('keydown', (event) => {
   if (event.isComposing) return;
   if (event.key === 'Escape') {
     event.preventDefault();
-    invoke('cancel');
+    // 크기 창이 열려 있으면 그것만 닫는다.
+    if (!$('size-panel').hidden) openSize(false);
+    else invoke('cancel');
     return;
   }
   // 저장 키. 누르고 있어도 한 번만 받는다.
@@ -279,20 +307,8 @@ document.addEventListener('keydown', (event) => {
 
 $('shot').addEventListener('click', confirmSelection);
 $('quit').addEventListener('click', () => invoke('cancel'));
-$('scroll').addEventListener('click', () => {
-  if (!state.rect) {
-    showMessage('먼저 영역을 고르세요');
-    return;
-  }
-  save('confirm_scroll');
-});
-$('record').addEventListener('click', () => {
-  if (!state.rect) {
-    showMessage('먼저 영역을 고르세요');
-    return;
-  }
-  save('confirm_record');
-});
+$('size').addEventListener('click', () => openSize($('size-panel').hidden));
+$('size-close').addEventListener('click', () => openSize(false));
 for (const id of ['width', 'height']) {
   $(id).addEventListener('input', useFixed);
   // 입력을 마치면 바뀐 영역 곁으로 옮긴다. 옆 입력칸으로 가는 중이면 그대로 둔다.
@@ -316,8 +332,6 @@ async function start() {
   const mine = info.monitors.find((m) => m.number === info.number);
   image = { w: mine.width, h: mine.height };
   drawPresets(info.presets);
-  $('scroll').hidden = info.purpose !== 'shot';
-  $('record').hidden = info.purpose !== 'shot';
   if (info.purpose === 'scroll') {
     // 영역을 정한 뒤 저장하지 않고 스크롤 캡처를 시작한다.
     $('shot').textContent = '스크롤 캡처 시작';
