@@ -90,8 +90,8 @@ function render(view) {
   placeDock(box);
 }
 
-// 캡처 단추와 크기 선택은 화면 아래에 두지 않고 고른 영역 바로 아래에 둔다. 자리가 없으면 위,
-// 그래도 없으면 안쪽 아래다. 끄는 동안과 고정 크기 틀이 마우스를 따라다니는 동안에는 감춘다.
+// 캡처 단추와 크기 선택은 화면 아래에 두지 않고, 녹화 준비 화면처럼 고른 영역의 오른쪽 아래
+// 바깥에 둔다. 자리가 없으면 안쪽 오른쪽 아래이고, 영역이 작아 안에 둘 수 없으면 위다. 끄는 동안과 고정 크기 틀이 마우스를 따라다니는 동안에는 감춘다.
 // 녹화는 영역을 놓으면 바로 준비 화면으로 가므로 단추가 없다.
 function placeDock(box) {
   const dock = $('dock');
@@ -102,25 +102,26 @@ function placeDock(box) {
   // 크기를 입력하는 동안에는 입력칸이 달아나지 않게 자리를 지킨다.
   if (shown && dock.classList.contains('near') && document.activeElement?.tagName === 'INPUT') return;
   dock.classList.toggle('near', shown);
-  dock.classList.toggle('fixed', shown && state.fixed);
   if (!shown) {
     dock.removeAttribute('style');
     return;
   }
   const gap = 10;
   const { offsetWidth: width, offsetHeight: height } = dock;
-  // 고정 크기는 왼쪽 위를 기준으로 크기가 바뀌므로 왼쪽에, 나머지는 오른쪽에 맞춘다.
-  const wanted = state.fixed ? box.left : box.right - width;
-  const left = Math.max(4, Math.min(wanted, window.innerWidth - width - 4));
+  const left = Math.max(4, Math.min(box.right - width, window.innerWidth - width - 4));
+  const bottom = Math.min(box.bottom, window.innerHeight);
   let top = box.bottom + gap;
   if (top + height > window.innerHeight) {
-    top = box.top - gap - height;
-    // 위에 있는 크기 표시와 겹치면 그 위로 올린다.
-    const label = $('info').getBoundingClientRect();
-    if (label.right > left && label.left < left + width && label.bottom > top && label.top < top + height) {
-      top = label.top - height - 6;
+    top = bottom - gap - height;
+    if (bottom - box.top < height + gap * 2) {
+      top = box.top - gap - height;
+      // 위에 있는 크기 표시와 겹치면 그 위로 올린다.
+      const label = $('info').getBoundingClientRect();
+      if (label.right > left && label.left < left + width && label.bottom > top && label.top < top + height) {
+        top = label.top - height - 6;
+      }
+      top = Math.max(4, top);
     }
-    if (top < 0) top = box.bottom - gap - height;
   }
   Object.assign(dock.style, { left: `${left}px`, top: `${top}px` });
 }

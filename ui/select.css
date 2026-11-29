@@ -38,7 +38,6 @@ button:disabled { cursor: default; opacity: .4; }
 .bar button#quit { width: 32px; padding: 0; background: #71717a; }
 /* 단추는 고른 영역 곁에 둔다. 위치는 select.js가 정한다. */
 #dock.near { left: 0; bottom: auto; transform: none; align-items: flex-end; }
-#dock.near.fixed { align-items: flex-start; }
 #fixed-bar { padding-left: 14px; }
 .divider { width: 1px; height: 24px; background: #3f3f46; }
 .bar label { display: flex; align-items: center; gap: 6px; }
