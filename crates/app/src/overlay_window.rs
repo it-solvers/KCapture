@@ -91,9 +91,55 @@ pub fn raise(
     })
 }
 
+/// 윈도우의 화면 좌표(실제 픽셀). `at`은 모니터 왼쪽 위에서 잰 화면 좌표(배율 적용 전)다.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn physical(info: &MonitorInfo, at: (f64, f64)) -> (i32, i32) {
+    let on = |origin: f64, offset: f64| ((origin + offset) * info.scale).round() as i32;
+    (on(info.origin.0, at.0), on(info.origin.1, at.1))
+}
+
+/// 만든 창을 `info` 모니터의 `at`에 `size`(둘 다 배율 적용 전) 크기로 맞춘다.
+///
+/// 윈도우는 모니터마다 배율이 다를 수 있어 실제 픽셀로 다시 놓는다. 다른 운영체제는 창을 만들 때
+/// 준 위치를 그대로 쓴다.
+pub fn pin(
+    window: &WebviewWindow,
+    info: &MonitorInfo,
+    at: (f64, f64),
+    size: (f64, f64),
+) -> tauri::Result<()> {
+    #[cfg(windows)]
+    {
+        let (x, y) = physical(info, at);
+        // 먼저 옮겨야 크기가 그 모니터의 배율로 정해진다.
+        window.set_position(tauri::PhysicalPosition::new(x, y))?;
+        let scaled = |v: f64| (v * info.scale).round() as u32;
+        window.set_size(tauri::PhysicalSize::new(scaled(size.0), scaled(size.1)))?;
+    }
+    #[cfg(not(windows))]
+    let _ = (window, info, at, size);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_position_returns_to_physical_pixels() {
+        // 실제 픽셀 (-2560, 120)에 있는 배율 1.25 모니터.
+        let info = MonitorInfo {
+            id: kcapture_core::MonitorId(2),
+            width: 2560,
+            height: 1440,
+            scale: 1.25,
+            is_primary: false,
+            is_builtin: false,
+            origin: (-2560.0 / 1.25, 120.0 / 1.25),
+        };
+        assert_eq!(physical(&info, (0.0, 0.0)), (-2560, 120));
+        assert_eq!(physical(&info, (100.0, 40.0)), (-2435, 170));
+    }
 
     #[test]
     fn region_uses_physical_to_view_conversion() {

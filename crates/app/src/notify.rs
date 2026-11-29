@@ -235,6 +235,12 @@ fn open_toast(app: &AppHandle, monitor: Option<MonitorInfo>, toast: Toast) {
             return;
         }
     };
+    if let Some(info) = monitor {
+        let at = (x - info.origin.0, y - info.origin.1);
+        if let Err(e) = crate::overlay_window::pin(&window, &info, at, TOAST_SIZE) {
+            eprintln!("저장 알림의 위치를 맞추지 못했습니다: {e}");
+        }
+    }
     if let Err(e) = window.set_ignore_cursor_events(true) {
         eprintln!("저장 알림이 클릭을 넘기지 못합니다: {e}");
     }

@@ -2,11 +2,13 @@
 //!
 //! 화면이나 소리의 내용은 남기지 않으며 어디에도 보내지 않는다.
 
+#[cfg(unix)]
 use std::fs::OpenOptions;
 use std::io;
 use std::path::{Path, PathBuf};
 
 /// 기록이 이 크기를 넘으면 앞의 것으로 옮기고 새로 쓴다.
+#[cfg(unix)]
 const LIMIT: u64 = 1024 * 1024;
 
 /// 오류 기록 파일의 위치. 알 수 없는 운영체제나 환경에서는 `None`이다.
@@ -19,6 +21,7 @@ pub fn log_path() -> Option<PathBuf> {
 }
 
 /// `path`를 이어 쓰기로 연다. 너무 크면 이름 끝에 `.old`를 붙여 하나만 남기고 새로 만든다.
+#[cfg(unix)]
 fn open_log(path: &Path) -> io::Result<std::fs::File> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
@@ -54,7 +57,7 @@ pub fn keep_errors_in(_path: &Path) -> io::Result<bool> {
     Ok(false)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use std::io::Write;
 

@@ -1,4 +1,4 @@
-//! macOS 권한 확인과 시스템 설정 열기.
+//! 권한 확인과 시스템 설정 열기.
 
 use crate::OpenError;
 
@@ -109,10 +109,11 @@ pub fn open_permission_settings(permission: Permission) -> Result<(), OpenError>
     ))
 }
 
-/// 권한이 허용되어 있는지 여부. 이 운영체제에서는 아직 확인하지 않는다.
+/// 권한이 허용되어 있는지 여부. 화면 캡처는 윈도우에서 따로 허용받지 않는다. 나머지는 아직
+/// 확인하지 않는다.
 #[cfg(not(target_os = "macos"))]
-pub fn is_granted(_permission: Permission) -> bool {
-    false
+pub fn is_granted(permission: Permission) -> bool {
+    cfg!(windows) && permission == Permission::ScreenCapture
 }
 
 /// 시스템 설정의 해당 권한 화면을 연다. 이 운영체제에서는 아직 지원하지 않는다.

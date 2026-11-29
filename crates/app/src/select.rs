@@ -556,7 +556,7 @@ pub fn is_open(app: &AppHandle) -> bool {
 
 fn open_window(app: &AppHandle, label: &str, info: &MonitorInfo) -> tauri::Result<()> {
     let (width, height) = info.logical_size();
-    WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
+    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title("K캡처 영역 선택")
         .position(info.origin.0, info.origin.1)
         .inner_size(width, height)
@@ -570,6 +570,7 @@ fn open_window(app: &AppHandle, label: &str, info: &MonitorInfo) -> tauri::Resul
         .accept_first_mouse(true)
         .visible(false)
         .build()?;
+    crate::overlay_window::pin(&window, info, (0.0, 0.0), (width, height))?;
     Ok(())
 }
 

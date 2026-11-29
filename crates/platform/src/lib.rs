@@ -1,6 +1,7 @@
 //! OS 기능 연결: 클립보드, 파일 열기, 휴지통, 단축키 표기, 권한 확인. 권한 확인은 이후에 넣는다.
 
 mod clipboard;
+mod console;
 mod cursor;
 mod log;
 mod open;
@@ -13,6 +14,7 @@ mod shortcut;
 mod trash;
 
 pub use clipboard::{ClipboardError, copy_image};
+pub use console::attach_parent_console;
 pub use cursor::{CursorImage, button_down, click_count, cursor_image, set_cursor_hidden};
 pub use log::{keep_errors_in, log_path};
 pub use open::{OpenError, open_file, reveal_file};

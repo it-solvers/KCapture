@@ -16,7 +16,7 @@ pub struct MonitorInfo {
     pub is_primary: bool,
     /// 컴퓨터에 내장된 화면인지 여부.
     pub is_builtin: bool,
-    /// OS 화면 좌표(배율 적용 전)에서 왼쪽 위의 위치.
+    /// OS 화면 좌표(배율 적용 전)에서 왼쪽 위의 위치. 윈도우는 실제 픽셀 위치를 배율로 나눈 값이다.
     pub origin: (f64, f64),
 }
 

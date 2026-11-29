@@ -7,9 +7,11 @@ mod load;
 #[cfg(target_os = "macos")]
 mod macos;
 mod save;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 mod unsupported;
 mod watch;
+#[cfg(windows)]
+mod windows;
 
 use kcapture_core::{CaptureTarget, Frame, MonitorInfo};
 
@@ -51,7 +53,11 @@ pub fn system_capturer() -> impl ScreenCapturer {
     {
         macos::MacCapturer
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        windows::WindowsCapturer::new()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         unsupported::UnsupportedCapturer
     }

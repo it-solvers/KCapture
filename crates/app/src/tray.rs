@@ -24,7 +24,8 @@ use crate::{
 };
 
 /// 메뉴나 알림 창이 사라진 뒤에 화면을 찍도록 기다리는 시간.
-const SETTLE: Duration = Duration::from_millis(200);
+/// 윈도우의 메뉴는 서서히 사라져 더 오래 기다린다(200밀리초에서는 메뉴 잔상이 찍혔다).
+const SETTLE: Duration = Duration::from_millis(if cfg!(windows) { 450 } else { 200 });
 
 /// 메뉴와 단축키로 하는 일.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
