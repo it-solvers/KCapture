@@ -24,6 +24,10 @@ fn main() {
         ),
         // `act 초`는 기다린 뒤 시험음을 내며 마우스를 움직이고 누른다.
         Some("act") => probe::act(args.get(1).and_then(|v| v.parse().ok()).unwrap_or(10)),
+        // `pace`는 화면이 계속 바뀔 때 장면이 들어오는 간격을 잰다.
+        Some("pace") => probe::pace(),
+        // `show 초`는 계속 색이 바뀌는 창을 보여 준다. 녹화 시험의 대상이다.
+        Some("show") => probe::show(args.get(1).and_then(|v| v.parse().ok()).unwrap_or(30)),
         _ => probe::run(),
     }
 }

@@ -114,6 +114,15 @@ pub(super) struct Watch {
     shared: Arc<Shared>,
 }
 
+/// 윈도우에 요청하는 장면 사이의 가장 짧은 간격: 원하는 간격의 절반.
+///
+/// 원하는 간격(30프레임이면 1/30초) 그대로 요청하면, 화면 갱신 시각이 조금만 빨라도 그 장면을
+/// 건너뛰어 다음 갱신까지 기다린다. 가상 컴퓨터의 Windows 11에서 초당 26장만 들어오고 녹화 장면의
+/// 14%가 앞 장면의 반복이었으며, 절반으로 하면 0.3%였다(2026-11-30 측정).
+fn interval(max_fps: u32) -> Duration {
+    Duration::from_secs(1) / max_fps.max(1) / 2
+}
+
 /// `id` 모니터의 `region`(모니터 안에 있어야 한다)을 계속 받기 시작한다.
 pub(super) fn start(id: MonitorId, region: Rect, max_fps: u32) -> Result<Watch, CaptureError> {
     let monitor = Monitor::enumerate()
@@ -140,7 +149,7 @@ pub(super) fn start(id: MonitorId, region: Rect, max_fps: u32) -> Result<Watch, 
     let interval = if supported(
         GraphicsCaptureApi::is_minimum_update_interval_supported().map_err(Into::into),
     ) {
-        MinimumUpdateIntervalSettings::Custom(Duration::from_secs(1) / max_fps.max(1))
+        MinimumUpdateIntervalSettings::Custom(interval(max_fps))
     } else {
         MinimumUpdateIntervalSettings::Default
     };
@@ -184,5 +193,16 @@ impl Drop for Watch {
         {
             eprintln!("화면 수집을 멈추지 못했습니다: {e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asks_for_half_the_frame_time() {
+        assert_eq!(interval(30), Duration::from_nanos(16_666_666));
+        assert_eq!(interval(0), Duration::from_millis(500));
     }
 }

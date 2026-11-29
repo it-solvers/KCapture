@@ -47,6 +47,8 @@ type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 /// 시험 창의 위치와 크기(화면 픽셀).
 const WINDOW: (i32, i32, i32, i32) = (100, 100, 600, 400);
 static WHEEL: AtomicI32 = AtomicI32::new(0);
+/// 시험 창의 색을 바꾸는 간격(밀리초).
+static ANIMATE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(33);
 
 struct Report {
     folder: PathBuf,
@@ -465,7 +467,7 @@ impl TestWindow {
                     // SAFETY: 같은 스레드가 만든 창을 다시 그린다.
                     unsafe {
                         let dc = windows::Win32::Graphics::Gdi::GetDC(Some(hwnd));
-                        let brush = CreateSolidBrush(COLORREF((step * 4 % 256) | 0x00FF_0000));
+                        let brush = CreateSolidBrush(COLORREF((step * 37 % 256) | 0x00FF_0000));
                         let area = windows::Win32::Foundation::RECT {
                             left: 0,
                             top: 0,
@@ -477,7 +479,7 @@ impl TestWindow {
                         windows::Win32::Graphics::Gdi::ReleaseDC(Some(hwnd), dc);
                     }
                 }
-                thread::sleep(Duration::from_millis(33));
+                thread::sleep(Duration::from_millis(ANIMATE_MS.load(Ordering::SeqCst)));
             }
         });
         let handle = receiver.recv_timeout(Duration::from_secs(5)).ok()?;
@@ -512,6 +514,7 @@ fn need(window: &Option<TestWindow>) -> Res<&TestWindow> {
 #[derive(Default)]
 struct Grabbed {
     frames: u32,
+    arrived: Vec<Instant>,
     first: Option<(u32, u32, Vec<u8>)>,
 }
 
@@ -541,6 +544,7 @@ impl GraphicsCaptureApiHandler for Grabber {
         let (width, height) = (frame.width(), frame.height());
         let mut shared = self.shared.lock().map_err(|_| "잠금 실패")?;
         shared.frames += 1;
+        shared.arrived.push(Instant::now());
         if shared.first.is_none() {
             let buffer = frame.buffer()?;
             let mut packed = Vec::new();
@@ -554,15 +558,122 @@ impl GraphicsCaptureApiHandler for Grabber {
     }
 }
 
+/// 화면이 1초에 약 60번 바뀌는 동안, 받는 최소 간격 설정마다 장면이 들어오는 간격을 잰다.
+pub fn pace() {
+    // SAFETY: 프로그램 시작 때 한 번 배율 인식 방식을 정한다.
+    let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    let folder = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_default()
+        .join("w-pace");
+    if let Err(e) = std::fs::create_dir_all(&folder) {
+        eprintln!("결과 폴더를 만들지 못했습니다: {e}");
+        return;
+    }
+    let mut report = Report {
+        folder,
+        file: "pace.txt",
+        lines: Vec::new(),
+    };
+    ANIMATE_MS.store(16, Ordering::SeqCst);
+    let window = TestWindow::open();
+    if let Some(w) = &window {
+        w.animate.store(true, Ordering::SeqCst);
+    }
+    for (name, setting) in [
+        ("기본", None),
+        ("33.3ms", Some(33_333)),
+        ("25ms", Some(25_000)),
+        ("16ms", Some(16_000)),
+        ("33.3ms(다시)", Some(33_333)),
+    ] {
+        report.run(name, |_| {
+            let interval = setting.map_or(MinimumUpdateIntervalSettings::Default, |micros| {
+                MinimumUpdateIntervalSettings::Custom(Duration::from_micros(micros))
+            });
+            let grabbed = grab_at(
+                Duration::from_secs(8),
+                CursorCaptureSettings::Default,
+                interval,
+            )?;
+            let gaps: Vec<f64> = grabbed
+                .arrived
+                .windows(2)
+                .map(|w| w[1].duration_since(w[0]).as_secs_f64() * 1000.0)
+                .collect();
+            let count =
+                |low: f64, high: f64| gaps.iter().filter(|&&g| g >= low && g < high).count();
+            let total: f64 = gaps.iter().sum();
+            // 녹화기처럼 1/30초마다 가장 새 장면을 뽑을 때, 새 장면이 없어 앞 장면이 반복되는 비율.
+            // 뽑는 시작 시점에 따라 달라 열 가지 시작 시점의 평균을 낸다.
+            let (mut repeated, mut taken) = (0u32, 0u32);
+            if let Some(&first) = grabbed.arrived.first() {
+                let times: Vec<f64> = grabbed
+                    .arrived
+                    .iter()
+                    .map(|t| t.duration_since(first).as_secs_f64() * 1000.0)
+                    .collect();
+                for phase in 0..10 {
+                    let mut at = f64::from(phase) * 10.0 / 3.0 + 40.0;
+                    let mut seen = times.partition_point(|&t| t <= at);
+                    while at + 100.0 / 3.0 < total {
+                        at += 100.0 / 3.0;
+                        let now = times.partition_point(|&t| t <= at);
+                        repeated += u32::from(now == seen);
+                        taken += 1;
+                        seen = now;
+                    }
+                }
+            }
+            Ok((
+                true,
+                format!(
+                    "반복 {:.1}%, 초당 {:.1}장, 간격 ms [<25: {}] [25~42: {}] [42~59: {}] [59~: {}], 최대 {:.0}",
+                    100.0 * f64::from(repeated) / f64::from(taken.max(1)),
+                    gaps.len() as f64 / (total / 1000.0),
+                    count(0.0, 25.0),
+                    count(25.0, 42.0),
+                    count(42.0, 59.0),
+                    count(59.0, f64::MAX),
+                    gaps.iter().fold(0.0_f64, |a, &b| a.max(b)),
+                ),
+            ))
+        });
+    }
+    drop(window);
+    send(&report.folder);
+}
+
+/// `seconds`초 동안 1초에 약 60번 색이 바뀌는 창을 (100,100)에 600×400으로 보여 준다.
+pub fn show(seconds: u64) {
+    // SAFETY: 프로그램 시작 때 한 번 배율 인식 방식을 정한다.
+    let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    ANIMATE_MS.store(16, Ordering::SeqCst);
+    let window = TestWindow::open();
+    if let Some(w) = &window {
+        w.animate.store(true, Ordering::SeqCst);
+    }
+    thread::sleep(Duration::from_secs(seconds));
+}
+
 /// `length` 동안 주 모니터를 받는다. 화면이 바뀌지 않으면 장면이 오지 않을 수 있어 시간도 따로 잰다.
 fn grab(length: Duration, cursor: CursorCaptureSettings) -> Res<Grabbed> {
+    grab_at(length, cursor, MinimumUpdateIntervalSettings::Default)
+}
+
+fn grab_at(
+    length: Duration,
+    cursor: CursorCaptureSettings,
+    interval: MinimumUpdateIntervalSettings,
+) -> Res<Grabbed> {
     let shared = Arc::new(Mutex::new(Grabbed::default()));
     let settings = Settings::new(
         Monitor::primary()?,
         cursor,
         DrawBorderSettings::Default,
         SecondaryWindowSettings::Default,
-        MinimumUpdateIntervalSettings::Default,
+        interval,
         DirtyRegionSettings::Default,
         ColorFormat::Rgba8,
         (Arc::clone(&shared), length),
