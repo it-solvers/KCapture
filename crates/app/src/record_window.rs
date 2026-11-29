@@ -34,8 +34,8 @@ const BORDER: &str = "record-border";
 const BAR: &str = "record-bar";
 /// 커서를 고르는 창.
 const CURSOR: &str = "record-cursor";
-/// 조작 단추 창의 크기(화면 좌표).
-const BAR_SIZE: (f64, f64) = (240.0, 56.0);
+/// 조작 단추 창의 크기(화면 좌표). 단추 아래는 이름표가 보일 자리다.
+const BAR_SIZE: (f64, f64) = (240.0, 82.0);
 /// 커서를 고르는 창의 크기.
 const CURSOR_SIZE: (f64, f64) = (340.0, 336.0);
 /// 영역과 단추 사이.
@@ -866,7 +866,7 @@ mod tests {
     fn cursor_panel_opens_above_the_bar_or_below() {
         let screen = (1500.0, 900.0);
         assert_eq!(cursor_position((660.0, 508.0), screen), (560.0, 164.0));
-        assert_eq!(cursor_position((0.0, 100.0), screen), (0.0, 164.0));
+        assert_eq!(cursor_position((0.0, 100.0), screen), (0.0, 190.0));
     }
 
     #[test]
@@ -875,7 +875,7 @@ mod tests {
         let at = |region| bar_position(region, screen);
         assert_eq!(at((100.0, 100.0, 800.0, 400.0)), (660.0, 508.0));
         // 아래에 자리가 없으면 위, 화면 전체면 안쪽 아래.
-        assert_eq!(at((100.0, 300.0, 800.0, 590.0)), (660.0, 236.0));
-        assert_eq!(at((0.0, 0.0, 1500.0, 900.0)), (1260.0, 836.0));
+        assert_eq!(at((100.0, 300.0, 800.0, 590.0)), (660.0, 210.0));
+        assert_eq!(at((0.0, 0.0, 1500.0, 900.0)), (1260.0, 810.0));
     }
 }

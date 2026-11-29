@@ -16,6 +16,12 @@ function clock(seconds) {
   return hours ? `${hours}:${rest}` : rest;
 }
 
+// 마우스를 올렸을 때 보이는 이름.
+function name(button, text) {
+  button.dataset.tip = text;
+  button.ariaLabel = text;
+}
+
 function render(progress) {
   waiting = progress.phase === 'waiting';
   const saving = progress.phase === 'saving';
@@ -25,8 +31,9 @@ function render(progress) {
     : !saving ? clock(progress.seconds)
       : progress.percent == null ? '저장 중…' : `마무리 중 ${progress.percent}%`;
   $('start').hidden = !(waiting || counting);
-  $('start').textContent = counting ? '● 바로 시작' : '● 녹화 시작';
-  $('start').title = counting ? '남은 수를 건너뛰고 녹화 시작' : '녹화 시작 (⌥⇧5)';
+  name($('start'), counting ? '바로 시작' : '녹화 시작 (⌥⇧5)');
+  $('start-icon').toggleAttribute('hidden', counting);
+  $('skip-icon').toggleAttribute('hidden', !counting);
   $('cursor').hidden = !waiting;
   $('cancel').hidden = !(waiting || counting);
   $('dot').hidden = waiting;
@@ -35,8 +42,7 @@ function render(progress) {
   $('pause').disabled = saving;
   $('stop').disabled = saving;
   const label = progress.paused ? '계속 녹화' : '일시정지';
-  $('pause').title = label;
-  $('pause').ariaLabel = label;
+  name($('pause'), label);
   $('pause-icon').toggleAttribute('hidden', progress.paused);
   $('resume-icon').toggleAttribute('hidden', !progress.paused);
 }

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <title>K캡처 영역 선택</title>
   <link rel="stylesheet" href="select.css">
+  <link rel="stylesheet" href="tool.css">
 </head>
 <body>
   <img id="screen" alt="" draggable="false">
@@ -21,10 +22,11 @@
 
   <div id="dock">
     <div id="message" class="pill" role="alert" hidden></div>
-    <div id="actions" class="bar" hidden>
-      <button id="shot" class="primary" type="button">스크린샷</button>
-      <button id="size" type="button" title="캡처할 크기 고르기" aria-expanded="false" hidden>크기</button>
-      <button id="quit" class="x" type="button" title="취소 (Esc)" aria-label="취소">✕</button>
+    <div id="actions" class="tool" hidden>
+      <button id="shot" class="ib main" type="button" data-tip="스크린샷 (Space·Enter)" aria-label="스크린샷 (Space·Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg></button>
+      <button id="size" class="ib" type="button" data-tip="크기" aria-label="크기" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-6 6M10 20H4v-6M4 20l6-6"/></svg></button>
+      <span class="sep"></span>
+      <button id="quit" class="ib" type="button" data-tip="취소 (Esc)" aria-label="취소 (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
     </div>
     <div id="size-panel" role="group" aria-label="캡처 크기" hidden>
       <header>캡처 크기<button id="size-close" type="button">닫기</button></header>
@@ -43,9 +45,10 @@
   <div id="chooser" hidden>
     <h1>캡처할 모니터를 고르세요</h1>
     <div id="cards"></div>
-    <div class="bar">
-      <button id="chooser-ok" class="primary" type="button">이 모니터 캡처 (Space · Enter)</button>
-      <button id="chooser-cancel" class="x" type="button" title="취소 (Esc)" aria-label="취소">✕</button>
+    <div class="tool">
+      <button id="chooser-ok" class="ib main" type="button" data-tip="이 모니터 캡처 (Space·Enter)" aria-label="이 모니터 캡처 (Space·Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/></svg></button>
+      <span class="sep"></span>
+      <button id="chooser-cancel" class="ib" type="button" data-tip="취소 (Esc)" aria-label="취소 (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
     </div>
     <p>키보드 숫자로도 고를 수 있습니다</p>
   </div>

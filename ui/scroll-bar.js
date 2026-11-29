@@ -9,9 +9,19 @@ let progress = null;
 // "다음 쪽"을 한 번이라도 눌렀는지. 누르기 전에는 시작 방법을 알려 준다.
 let started = false;
 
-function showMessage(text) {
+// 안내 글과, 마우스를 올린 단추의 이름. 이름이 있으면 그동안 안내 대신 보여 준다.
+let notice = '';
+let hovered = null;
+
+function drawMessage() {
+  const text = hovered ? hovered.dataset.tip : notice;
   $('message').textContent = text;
   $('message').hidden = !text;
+}
+
+function showMessage(text) {
+  notice = text;
+  drawMessage();
 }
 
 const send = (command) => invoke('scroll_command', { command })
@@ -34,14 +44,15 @@ function render(next) {
   $('next').disabled = next.busy;
   $('next').classList.toggle('busy', next.busy);
   $('next').classList.toggle('locked', !next.can_scroll);
-  $('next').title = next.can_scroll ? '다음 쪽 (Space·Enter)' : '손쉬운 사용 권한 허용';
+  $('next').dataset.tip = next.can_scroll ? '다음 쪽 (Space·Enter)' : '손쉬운 사용 권한 허용';
+  $('next').ariaLabel = $('next').dataset.tip;
   // 지금 눌러야 할 버튼이 눈에 띄게 움직인다.
   const waiting = !started && !next.saving;
   $('next').classList.toggle('attention', waiting);
   $('finish').classList.toggle('attention', !next.saving && ['end', 'lost'].includes(next.notice));
   $('split').classList.toggle('attention', full);
-  let message = NOTICES[next.notice] ?? (waiting ? '파란 버튼(Space·Enter)을 눌러 시작하세요' : '');
-  if (!next.can_scroll) message = '손쉬운 사용 권한이 필요합니다. 파란 버튼을 눌러 허용하세요';
+  let message = NOTICES[next.notice] ?? (waiting ? '다음 쪽(Space·Enter)을 눌러 시작하세요' : '');
+  if (!next.can_scroll) message = '손쉬운 사용 권한이 필요합니다. 다음 쪽 버튼을 눌러 허용하세요';
   if (next.saving) message = '저장하는 중…';
   showMessage(message);
   if (next.saving) {
@@ -49,6 +60,10 @@ function render(next) {
   }
 }
 
+for (const button of document.querySelectorAll('button')) {
+  button.addEventListener('mouseenter', () => { hovered = button; drawMessage(); });
+  button.addEventListener('mouseleave', () => { hovered = null; drawMessage(); });
+}
 $('next').addEventListener('click', () => send('next'));
 $('split').addEventListener('click', () => send('split'));
 $('finish').addEventListener('click', () => send('finish'));

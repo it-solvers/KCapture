@@ -334,7 +334,10 @@ async function start() {
   drawPresets(info.presets);
   if (info.purpose === 'scroll') {
     // 영역을 정한 뒤 저장하지 않고 스크롤 캡처를 시작한다.
-    $('shot').textContent = '스크롤 캡처 시작';
+    // 같은 단추를 스크롤 캡처 시작으로 쓴다.
+    $('shot').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l5 5 5-5M7 13l5 5 5-5"/></svg>';
+    $('shot').dataset.tip = '스크롤 캡처 시작 (Space·Enter)';
+    $('shot').ariaLabel = $('shot').dataset.tip;
     $('save-hint').textContent = 'Space 또는 Enter 시작';
   }
   if (info.purpose === 'record') {

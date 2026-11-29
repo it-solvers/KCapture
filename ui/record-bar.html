@@ -4,23 +4,18 @@
   <meta charset="utf-8">
   <title>K캡처 녹화 조작</title>
   <link rel="stylesheet" href="record.css">
+  <link rel="stylesheet" href="tool.css">
 </head>
 <body class="bar">
-  <div class="row">
-    <button id="start" class="wide start" type="button" title="녹화 시작 (⌥⇧5)" hidden>● 녹화 시작</button>
-    <button id="cursor" class="wide" type="button" title="영상에 넣을 마우스 커서 고르기" hidden>커서</button>
+  <div class="tool tips-below">
     <span id="dot" aria-hidden="true"></span>
     <span id="time" role="status">00:00</span>
-    <button id="pause" type="button" title="일시정지" aria-label="일시정지">
-      <svg id="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
-      <svg id="resume-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 4l13 8-13 8z"/></svg>
-    </button>
-    <button id="stop" class="stop" type="button" title="정지하고 저장" aria-label="정지하고 저장">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>
-    </button>
-    <button id="cancel" class="line" type="button" title="취소" aria-label="취소" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
+    <button id="start" class="ib red start" type="button" data-tip="녹화 시작 (⌥⇧5)" aria-label="녹화 시작 (⌥⇧5)" hidden><svg viewBox="0 0 24 24" aria-hidden="true" id="start-icon"><circle class="fill" cx="12" cy="12" r="6"/></svg><svg viewBox="0 0 24 24" aria-hidden="true" id="skip-icon" hidden><path class="fill" d="M5 6l8 6-8 6zM13 6l8 6-8 6z"/></svg></button>
+    <button id="cursor" class="ib" type="button" data-tip="영상에 넣을 마우스 커서" aria-label="영상에 넣을 마우스 커서" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l12 8-5.5 1L15 19l-2.6 1.2-2.5-6L6 18z"/></svg></button>
+    <span class="sep"></span>
+    <button id="pause" class="ib" type="button" data-tip="일시정지" aria-label="일시정지"><svg viewBox="0 0 24 24" aria-hidden="true" id="pause-icon"><path d="M9 6v12M15 6v12"/></svg><svg viewBox="0 0 24 24" aria-hidden="true" id="resume-icon" hidden><path class="fill" d="M8 5l12 7-12 7z"/></svg></button>
+    <button id="stop" class="ib red" type="button" data-tip="정지하고 저장" aria-label="정지하고 저장"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="fill" x="7" y="7" width="10" height="10" rx="2"/></svg></button>
+    <button id="cancel" class="ib" type="button" data-tip="취소" aria-label="취소" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
   </div>
   <script src="record-bar.js"></script>
 </body>

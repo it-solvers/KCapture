@@ -26,25 +26,20 @@ body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", syste
 .border .handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
 .border .handle.s { left: 50%; top: 100%; cursor: ns-resize; }
 .border .handle.se { left: 100%; top: 100%; cursor: nwse-resize; }
-.bar { display: flex; align-items: center; justify-content: flex-end; }
-.row { display: flex; align-items: center; gap: 7px; margin: 5px; padding: 4px 5px 4px 12px; border-radius: 20px; background: #18181b; border: 1px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
-#dot { width: 10px; height: 10px; border-radius: 5px; background: #ff5a5f; }
-.paused #dot { background: #f59e0b; }
-#time { margin-right: 4px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-button { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 15px; background: #71717a; cursor: pointer; }
-button:hover { filter: brightness(1.2); }
-button:disabled { opacity: .45; cursor: default; }
-button svg { width: 16px; height: 16px; fill: #fff; }
-button.stop { background: #dc2626; }
-button.line svg { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; }
+/* 조작 단추 창. 모양은 tool.css이며, 막대 아래는 이름표가 보일 자리다. */
+.bar { display: flex; align-items: flex-start; justify-content: flex-end; }
+.bar .tool { margin: 5px; }
+#dot { width: 8px; height: 8px; margin-left: 6px; border-radius: 4px; background: #ff453a; }
+.paused #dot { background: #ff9f0a; }
+#time { margin: 0 4px 0 2px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* 시작을 기다리는 단추 */
-button.wide { width: auto; padding: 0 13px; font: inherit; font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; }
-button.start { background: #dc2626; animation: ring 1.2s ease-out infinite; }
-@keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 1); } 100% { box-shadow: 0 0 0 8px rgba(248, 113, 113, 0); } }
-@media (prefers-reduced-motion: reduce) { button.start { animation: none; box-shadow: 0 0 0 4px #fca5a5; } }
+.tool .ib.start { animation: ring 1.2s ease-out infinite; }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(255, 69, 58, 1); } 100% { box-shadow: 0 0 0 5px rgba(255, 69, 58, 0); } }
+@media (prefers-reduced-motion: reduce) { .tool .ib.start { animation: none; box-shadow: 0 0 0 3px #fca5a5; } }
 /* 커서 선택 창 */
-.panel main { position: fixed; inset: 0; box-sizing: border-box; padding: 12px 14px; border-radius: 16px; background: #18181b; border: 1px solid #fff; display: flex; flex-direction: column; gap: 8px; }
+.panel main { position: fixed; inset: 0; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; background: #1c1e24; border: 1px solid rgba(255, 255, 255, .16); display: flex; flex-direction: column; gap: 8px; }
 .panel header { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; }
+.panel header button { height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: rgba(255, 255, 255, .1); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
 /* 화면에 겹쳐 그리는 커서와 클릭 원 */
 .border #cursor { position: fixed; z-index: 2; }
 .border .ripple { position: fixed; z-index: 1; box-sizing: border-box; transform: translate(-50%, -50%); border: 5px solid rgba(239, 68, 68, .95); border-radius: 50%; background: rgba(239, 68, 68, .28); }
