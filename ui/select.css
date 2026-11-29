@@ -10,6 +10,7 @@ button:disabled { cursor: default; opacity: .4; }
 #dim { position: absolute; inset: 0; background: rgba(10, 12, 18, .55); }
 #rect { position: absolute; outline: 2px solid #4c8dff; box-shadow: 0 0 0 100000px rgba(10, 12, 18, .55); cursor: move; }
 #stage.fixed, #stage.fixed #rect { cursor: pointer; }
+#stage.fixed.locked #rect { cursor: move; }
 #stage.fixed:not(.locked) .handle { display: none; }
 .handle { position: absolute; width: 10px; height: 10px; margin: -6px 0 0 -6px; background: #fff; border: 2px solid #4c8dff; box-sizing: border-box; }
 .handle[data-kind="nw"] { left: 0; top: 0; cursor: nwse-resize; }

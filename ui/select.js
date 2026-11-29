@@ -245,23 +245,34 @@ stage.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
   document.activeElement.blur();
   showMessage('');
-  if (state.fixed && !(state.locked && event.target.dataset.kind)) {
+  const onRect = event.target === $('rect');
+  if (state.fixed && !(state.locked && (onRect || event.target.dataset.kind))) {
     pointer('click', event, null);
     return;
   }
-  const kind = event.target.dataset.kind || (event.target === $('rect') ? 'move' : 'new');
+  const kind = event.target.dataset.kind || (onRect ? 'move' : 'new');
+  // 위치를 정한 틀은 끌면 옮기고, 끌지 않고 누르면 다시 마우스를 따라간다.
+  press = state.fixed && onRect ? [event.clientX, event.clientY] : null;
   dragging = true;
   stage.setPointerCapture(event.pointerId);
   pointer('start', event, kind);
 });
+// 이 거리(화면 좌표)를 넘지 않으면 끌기가 아니라 클릭이다.
+const CLICK = 4;
+let press = null;
 stage.addEventListener('pointermove', (event) => {
+  if (press && Math.hypot(event.clientX - press[0], event.clientY - press[1]) >= CLICK) press = null;
   if (dragging) queueMove('drag', event);
   else if (state.fixed) queueMove('hover', event);
 });
 const endDrag = (event) => {
   if (!dragging) return;
   dragging = false;
-  pointer('end', event, null).then(startRecordingSetup);
+  const clicked = press !== null && event.type === 'pointerup';
+  press = null;
+  pointer('end', event, null);
+  if (clicked) pointer('click', event, null);
+  chain.then(startRecordingSetup);
 };
 stage.addEventListener('pointerup', endDrag);
 stage.addEventListener('pointercancel', endDrag);

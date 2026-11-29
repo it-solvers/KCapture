@@ -218,9 +218,9 @@ impl Selector {
         }
     }
 
-    /// 드래그를 시작한다. 고정 크기 방식에서는 위치를 정한 틀의 손잡이만 끌 수 있다.
+    /// 드래그를 시작한다. 고정 크기 방식에서는 위치를 정한 틀만 옮기거나 손잡이로 끌 수 있다.
     pub fn start_drag(&mut self, kind: DragKind, point: (i32, i32)) {
-        if self.is_fixed() && !(self.is_locked() && matches!(kind, DragKind::Resize { .. })) {
+        if self.is_fixed() && !(self.is_locked() && kind != DragKind::New) {
             return;
         }
         let kind = if self.rect.is_none() {

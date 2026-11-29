@@ -130,3 +130,15 @@ fn oversized_fixed_frame_is_reduced() {
     s.use_region();
     assert_eq!(s.rect(), None);
 }
+
+#[test]
+fn locked_fixed_frame_can_be_moved_by_drag() {
+    let mut s = Selector::new(SCREEN);
+    s.use_fixed(Size { w: 40, h: 20 });
+    s.click((100, 50));
+    s.start_drag(DragKind::Move, (100, 50));
+    s.drag_to((110, 55));
+    s.end_drag();
+    assert_eq!(s.rect(), rect(90, 45, 40, 20));
+    assert!(s.is_locked());
+}

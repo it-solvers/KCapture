@@ -467,14 +467,13 @@ fn waiting_region(app: &AppHandle) -> Option<Region> {
         .map(|a| a.view.region)
 }
 
-/// 손잡이보다 위에 있어야 하는 창이 그 지점을 쓰는지 여부.
+/// 조작 단추가 그 지점을 쓰는지 여부. 크기·커서 창이 열려 있어도 손잡이는 그 창보다 위에
+/// 그려지므로 언제나 잡을 수 있다.
 fn covered(app: &AppHandle, info: &MonitorInfo, point: (f64, f64)) -> bool {
-    // 커서나 크기를 고르는 동안에는 영역 손잡이를 쓰지 않는다.
-    PANELS.iter().any(|l| app.get_webview_window(l).is_some())
-        || waiting_region(app).is_some_and(|region| {
-            let (left, top) = bar_position(region, info.logical_size());
-            record_adjust::contains((left, top, BAR_SIZE.0, BAR_SIZE.1), point)
-        })
+    waiting_region(app).is_some_and(|region| {
+        let (left, top) = bar_position(region, info.logical_size());
+        record_adjust::contains((left, top, BAR_SIZE.0, BAR_SIZE.1), point)
+    })
 }
 
 fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> anyhow::Result<()> {
@@ -900,14 +899,6 @@ pub fn record_set_size(app: AppHandle, width: u32, height: u32) -> Result<(u32, 
     let region = apply_rect(&app, rect, true)?;
     app.emit_to(BORDER, "record-region", region)
         .map_err(|e| e.to_string())?;
-    // 크기 창은 옮겨 간 단추를 따라간다.
-    if let Some(panel) = app.get_webview_window(SIZE) {
-        let screen = info.0.logical_size();
-        let bar = bar_position(region, screen);
-        let (left, top) = panel_position(bar, screen, SIZE_SIZE);
-        let at = LogicalPosition::new(info.0.origin.0 + left, info.0.origin.1 + top);
-        panel.set_position(at).map_err(|e| e.to_string())?;
-    }
     Ok((rect.w, rect.h))
 }
 
@@ -917,7 +908,7 @@ pub fn record_save_preset(width: u32, height: u32) -> Result<Vec<(u32, u32)>, St
     select::add_preset(width, height).map(|settings| select::presets(&settings))
 }
 
-/// 녹화할 영역을 `rect`로 바꾸고 단추를 옮긴 뒤 화면 좌표의 영역을 돌려준다. `done`은 고치기를
+/// 녹화할 영역을 `rect`로 바꾸고 단추와 열린 창을 옮긴 뒤 화면 좌표의 영역을 돌려준다. `done`은 고치기를
 /// 마쳤는지 알린다. 시작을 기다리는 동안에만 바뀐다.
 fn apply_rect(app: &AppHandle, rect: Rect, done: bool) -> Result<Region, String> {
     let (fitted, info) = {
@@ -941,6 +932,18 @@ fn apply_rect(app: &AppHandle, rect: Rect, done: bool) -> Result<Region, String>
         let at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
         bar.set_position(at).map_err(|e| e.to_string())?;
     }
+    // 열려 있는 창은 옮겨 간 단추를 따라간다.
+    for (label, size) in [(CURSOR, CURSOR_SIZE), (SIZE, SIZE_SIZE)] {
+        if let Some(panel) = app.get_webview_window(label) {
+            let screen = info.logical_size();
+            let (left, top) = panel_position(bar_position(fitted, screen), screen, size);
+            let at = LogicalPosition::new(info.origin.0 + left, info.origin.1 + top);
+            panel.set_position(at).map_err(|e| e.to_string())?;
+        }
+    }
+    // 손잡이로 바꾼 크기를 크기 창에도 보여 준다.
+    app.emit_to(SIZE, "record-size-changed", (rect.w, rect.h))
+        .map_err(|e| e.to_string())?;
     Ok(fitted)
 }
 

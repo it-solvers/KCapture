@@ -68,6 +68,12 @@ $('close').addEventListener('click', close);
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') close();
 });
+// 테두리의 손잡이로 바꾼 크기.
+window.__TAURI__.webviewWindow.getCurrentWebviewWindow()
+  .listen('record-size-changed', ({ payload }) => {
+    showMessage('');
+    show(payload);
+  });
 invoke('record_size_view')
   .then((view) => {
     drawPresets(view.presets);
