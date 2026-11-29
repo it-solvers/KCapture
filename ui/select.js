@@ -335,7 +335,8 @@ $('quit').addEventListener('click', () => invoke('cancel'));
 $('size').addEventListener('click', () => openSize($('size-panel').hidden));
 $('size-close').addEventListener('click', () => openSize(false));
 for (const id of ['width', 'height']) {
-  $(id).addEventListener('input', useFixed);
+  // 치는 중에 영역이 흔들리지 않게, 녹화의 크기 창처럼 입력을 마치면 적용한다.
+  $(id).addEventListener('change', useFixed);
   // 입력을 마치면 바뀐 영역 곁으로 옮긴다. 옆 입력칸으로 가는 중이면 그대로 둔다.
   $(id).addEventListener('blur', () => setTimeout(() => {
     if (!$('rect').hidden) placeDock($('rect').getBoundingClientRect());

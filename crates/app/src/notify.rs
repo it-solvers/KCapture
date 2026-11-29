@@ -31,6 +31,8 @@ struct Toast {
     thumbnail: Option<Frame>,
     /// 영상이면 길이.
     video: Option<Duration>,
+    /// 스크롤 캡처의 결과다.
+    scroll: bool,
 }
 
 /// 저장하지 못해 보관 중인 이미지.
@@ -121,6 +123,21 @@ pub fn announce(app: &AppHandle, stored: Stored, size: (u32, u32), picture: Opti
             size,
             thumbnail: picture,
             video: None,
+            scroll: false,
+        },
+    );
+}
+
+/// 스크롤 캡처 저장 완료 알림을 띄운다.
+pub fn announce_scroll(app: &AppHandle, stored: Stored, size: (u32, u32), picture: Option<Frame>) {
+    open_toast(
+        app,
+        Toast {
+            stored,
+            size,
+            thumbnail: picture,
+            video: None,
+            scroll: true,
         },
     );
 }
@@ -134,6 +151,7 @@ pub fn announce_video(app: &AppHandle, stored: Stored, duration: Duration) {
             size: (0, 0),
             thumbnail: None,
             video: Some(duration),
+            scroll: false,
         },
     );
 }
@@ -297,6 +315,7 @@ pub struct ToastInfo {
     copied: bool,
     /// 영상이면 길이(초).
     video_seconds: Option<u64>,
+    scroll: bool,
 }
 
 #[tauri::command]
@@ -314,6 +333,7 @@ pub fn toast_info(window: WebviewWindow, notices: State<'_, Notices>) -> Result<
             height: t.size.1,
             copied: t.stored.copied,
             video_seconds: t.video.map(|d| d.as_secs()),
+            scroll: t.scroll,
         })
         .ok_or_else(|| "알림 정보가 없습니다".to_owned())
 }

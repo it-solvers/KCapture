@@ -2,9 +2,9 @@
 .cursor-pick { display: flex; flex-direction: column; gap: 7px; }
 .pick-row { display: flex; flex-wrap: wrap; gap: 5px; }
 .cursor-pick button { width: auto; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid #a1a1aa; border-radius: 8px; background: #fff; color: #18181b; font: inherit; font-size: 12px; cursor: pointer; }
-.cursor-pick button.on { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 700; }
+.cursor-pick button.on { background: #5e5ce6; border-color: #5e5ce6; color: #fff; font-weight: 700; }
 .cursor-pick button.swatch { width: 28px; padding: 0; background: var(--swatch); }
-.cursor-pick button.swatch.on { background: var(--swatch); box-shadow: 0 0 0 3px #60a5fa; }
+.cursor-pick button.swatch.on { background: var(--swatch); box-shadow: 0 0 0 3px #a5a4f3; }
 .cursor-pick button:disabled { opacity: .35; cursor: default; }
 .pick-preview { display: flex; height: 96px; border-radius: 8px; overflow: hidden; border: 1px solid #a1a1aa; }
 .pick-preview span { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }

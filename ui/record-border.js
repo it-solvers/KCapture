@@ -11,6 +11,23 @@ const region = document.getElementById('region');
 const drm = document.getElementById('drm');
 let waiting = false;
 let panelOpen = false;
+// 녹화할 크기. 영역 위 왼쪽에 두고, 자리가 없거나 조작 단추가 위에 있으면 안쪽 위에 둔다.
+const sizeLabel = document.getElementById('size-label');
+// 조작 단추 창의 높이와 영역과의 사이(record_window.rs와 같은 값).
+const BAR_ROOM = 90;
+let scale = 1;
+
+function placeSize() {
+  sizeLabel.hidden = !waiting || panelOpen;
+  if (sizeLabel.hidden) return;
+  const [x, y, w, h] = area;
+  sizeLabel.textContent = `${Math.round(w * scale)} × ${Math.round(h * scale)} 픽셀`;
+  const { offsetWidth: width, offsetHeight: height } = sizeLabel;
+  const barAbove = y + h + BAR_ROOM > innerHeight && y >= BAR_ROOM;
+  const above = y - height - 14;
+  sizeLabel.style.left = `${Math.max(4, Math.min(x, innerWidth - width - 4))}px`;
+  sizeLabel.style.top = `${above >= 4 && !barAbove ? above : y + 14}px`;
+}
 
 const leader = document.getElementById('leader');
 const number = document.getElementById('number');
@@ -42,6 +59,7 @@ function render(progress) {
 }
 
 function placeNotice() {
+  placeSize();
   drm.hidden = !waiting || panelOpen;
   if (drm.hidden) return;
   const [x, y, w, h] = area;
@@ -108,6 +126,7 @@ appWindow.listen('record-panel', (event) => {
   placeNotice();
 });
 invoke('record_view').then((view) => {
+  scale = view.scale;
   place(view.region);
   render(view.progress);
   region.hidden = false;

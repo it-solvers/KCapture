@@ -8,12 +8,12 @@ button { font: inherit; cursor: pointer; }
 @keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(76, 141, 255, .85); } 100% { box-shadow: 0 0 0 16px rgba(76, 141, 255, 0); } }
 @media (prefers-reduced-motion: reduce) { #spot::after { animation: none; } }
 #bubble { position: fixed; z-index: 2; width: 300px; box-sizing: border-box; padding: 14px 16px; background: #fff; border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
-#count { font-size: 11px; font-weight: 700; color: #2563eb; }
+#count { font-size: 11px; font-weight: 700; color: #5e5ce6; }
 #title { display: block; margin-top: 4px; font-size: 14px; }
 #text { margin: 4px 0 0; font-size: 12px; line-height: 18px; color: #3f3f46; }
 .actions { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
 #skip { padding: 0; border: 0; background: transparent; font-size: 12px; color: #71717a; }
-#next { height: 30px; padding: 0 14px; border: 0; border-radius: 10px; background: #2563eb; color: #fff; font-size: 14px; font-weight: 700; }
+#next { height: 28px; padding: 0 14px; border: 0; border-radius: 8px; background: #5e5ce6; color: #fff; font-size: 14px; font-weight: 700; }
 .sample { position: fixed; box-sizing: border-box; border: 2px dashed #4c8dff; border-radius: 4px; background: rgba(76, 141, 255, .15); }
 .sample span { position: absolute; left: 0; top: 100%; margin-top: 6px; padding: 2px 6px; border-radius: 4px; background: #fff; font-size: 11px; }
 .menu { position: fixed; width: 230px; box-sizing: border-box; padding: 6px; border-radius: 10px; background: #f5f5f7; box-shadow: 0 8px 20px rgba(0, 0, 0, .3); font-size: 12px; }

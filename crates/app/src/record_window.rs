@@ -110,6 +110,8 @@ pub struct Progress {
 pub struct RecordView {
     region: (f64, f64, f64, f64),
     progress: Progress,
+    /// 화면 좌표 1에 해당하는 픽셀 수. 녹화할 크기를 픽셀로 보여 줄 때 쓴다.
+    scale: f64,
 }
 
 enum Message {
@@ -259,6 +261,7 @@ pub fn start(app: &AppHandle, info: MonitorInfo, rect: Rect, selectors: Vec<Stri
     let view = RecordView {
         region: region_in_view(&info, rect),
         progress: Progress::default(),
+        scale: f64::from(info.width) / info.logical_size().0,
     };
     {
         let state = app.state::<Recording>();

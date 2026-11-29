@@ -111,7 +111,7 @@ function row(item) {
   el('div', { className: 'actions' },
     button('열기', () => open(item)),
     button('폴더에서 보기', () => reveal(item)),
-    button('삭제', () => confirmTrash([item.name]), 'danger')));
+    button('휴지통으로 이동', () => confirmTrash([item.name]), 'danger')));
 }
 
 function emptyView() {
@@ -163,7 +163,7 @@ function openMenu(item, x, y) {
   });
   const menu = $('menu');
   menu.replaceChildren(...[
-    entry('기본 프로그램으로 열기', () => open(item)),
+    entry('열기', () => open(item)),
     entry('폴더에서 보기', () => reveal(item)),
     item.kind !== 'video' && entry('클립보드에 복사', () => act('library_copy', { name: item.name }, '클립보드에 복사했습니다')),
     entry('이름 바꾸기', () => askName(item)),
@@ -198,7 +198,7 @@ function confirmTrash(names) {
   if (!items.length) return;
   const total = items.reduce((sum, i) => sum + i.size, 0);
   openDialog({
-    title: items.length === 1 ? `"${items[0].name}"을(를) 삭제할까요?` : `선택한 ${items.length}개를 삭제할까요?`,
+    title: items.length === 1 ? `"${items[0].name}"을(를) 휴지통으로 옮길까요?` : `선택한 ${items.length}개를 휴지통으로 옮길까요?`,
     text: `파일은 휴지통으로 옮겨지며, 휴지통에서 되돌릴 수 있습니다. 용량은 ${sizeText(total)}입니다.`,
     ok: '휴지통으로 이동',
     okClass: 'danger',

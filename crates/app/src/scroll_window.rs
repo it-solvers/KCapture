@@ -558,7 +558,7 @@ fn report(app: &AppHandle, settings: &Settings, saved: &[SavedImage]) {
         notify::show_message(app, "클립보드에 복사하지 못했습니다", warning);
     } else if settings.save.notify_after_save {
         let small = picture.and_then(|f| thumbnail(&f, (144, 96)).ok());
-        notify::announce(app, stored, (first.width, first.height), small);
+        notify::announce_scroll(app, stored, (first.width, first.height), small);
     }
 }
 

@@ -94,7 +94,7 @@ function saveTab({ save }) {
   return [
     row('저장 폴더', '스크린샷, 스크롤 캡처, 영상이 모두 이 폴더에 저장됩니다',
       el('span', { className: 'path', textContent: view.folder }),
-      el('button', { type: 'button', className: 'btn', textContent: '바꾸기', onclick: () => request('settings_pick_folder') })),
+      el('button', { type: 'button', className: 'btn', textContent: '변경', onclick: () => request('settings_pick_folder') })),
     row('파일명 규칙', `미리보기: ${view.preview}`, el('input', {
       className: 'wide', value: save.file_name_pattern, ariaLabel: '파일명 규칙', spellcheck: false,
       onchange: (event) => change('file_name_pattern', event.target.value),
@@ -134,7 +134,7 @@ function videoTab({ video }) {
     ...(video.show_cursor ? [row('커서 모양·색·크기', '', CursorPick.build(video, change))] : []),
     toggleRow('클릭 효과 표시', '마우스를 누를 때 커서 주위에 원이 퍼집니다. 사용 설명 영상에 유용합니다', video.show_clicks, 'show_clicks'),
     toggleRow('시작 전 5초 카운트다운', '"녹화 시작"을 누른 뒤 5초를 세고 녹화합니다. 그동안 영상을 재생할 준비를 하세요', video.countdown, 'countdown'),
-    el('div', { className: 'notice', textContent: '저작권 보호(DRM) 영상은 검은 화면으로 녹화될 수 있습니다. 이는 운영체제와 브라우저의 제한이며 K캡처는 이를 우회하지 않습니다.' }),
+    el('div', { className: 'notice', textContent: '저작권 보호(DRM) 영상(넷플릭스 등)은 검게 녹화됩니다. 이는 운영체제와 브라우저의 제한이며 K캡처는 이를 우회하지 않습니다.' }),
   ];
 }
 
@@ -148,7 +148,7 @@ function fixedRow(name, desc, value, key) {
 
 function scrollTab({ scroll }) {
   return [
-    row('최대 높이', '넘으면 멈추고 여러 장으로 나눠 저장할지 묻습니다',
+    row('최대 높이', '넘으면 멈춥니다. ✓ 버튼으로 저장하거나 ＋ 버튼으로 나눠 계속합니다',
       number('최대 높이', scroll.max_height, 1000000, 'max_height'), unit('픽셀')),
     fixedRow('위쪽 고정 영역(메뉴 막대 등)', '스크롤해도 움직이지 않는 부분입니다. 자동 감지가 틀리면 직접 입력하세요', scroll.fixed_top, 'fixed_top'),
     fixedRow('아래쪽 고정 영역', '', scroll.fixed_bottom, 'fixed_bottom'),

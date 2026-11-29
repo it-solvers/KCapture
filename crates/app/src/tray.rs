@@ -173,7 +173,7 @@ fn ask_screen_permission(app: &AppHandle) {
         app,
         "화면 녹화 권한이 필요합니다".to_owned(),
         "시스템 설정에서 K캡처의 화면 녹화를 허용한 뒤 K캡처를 다시 켜 주세요.".to_owned(),
-        &["설정 열기", "취소"],
+        &["시스템 설정 열기", "취소"],
     );
     if answer.recv().ok().flatten() == Some(0)
         && let Err(e) = kcapture_platform::open_permission_settings(Permission::ScreenCapture)

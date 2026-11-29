@@ -2,18 +2,18 @@
 html, body { margin: 0; height: 100%; overflow: auto; }
 body { background: #f4f4f5; color: #18181b; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
 [hidden] { display: none !important; }
-button { font: inherit; font-size: 14px; height: 44px; padding: 0 18px; border: 1px solid #a1a1aa; border-radius: 10px; background: #fff; color: #18181b; cursor: pointer; white-space: nowrap; }
-button.primary { border: 0; background: #2563eb; color: #fff; font-weight: 700; }
-button.dark { border: 0; background: #18181b; color: #fff; font-weight: 700; }
+button { font: inherit; font-size: 14px; height: 40px; padding: 0 18px; border: 1px solid #a1a1aa; border-radius: 10px; background: #fff; color: #18181b; cursor: pointer; white-space: nowrap; }
+button.primary { border: 0; background: #5e5ce6; color: #fff; font-weight: 700; }
+button.dark { border: 0; background: #5e5ce6; color: #fff; font-weight: 700; }
 #message { margin: 12px 28px 0; padding: 10px 12px; border-radius: 8px; background: #fee2e2; color: #7f1d1d; font-size: 13px; }
 main { min-height: 100%; box-sizing: border-box; padding: 28px; display: flex; flex-direction: column; gap: 12px; }
-.step-label { font-size: 12px; font-weight: 700; color: #2563eb; }
+.step-label { font-size: 12px; font-weight: 700; color: #5e5ce6; }
 h1 { margin: 0; font-size: 22px; }
 p { margin: 0; font-size: 14px; line-height: 22px; color: #3f3f46; }
 .item { display: flex; gap: 12px; }
 .card { display: flex; gap: 14px; padding: 16px; background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; }
 .number { width: 28px; height: 28px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: #a1a1aa; color: #fff; font-size: 13px; font-weight: 700; }
-.number.on { background: #2563eb; }
+.number.on { background: #5e5ce6; }
 .card .number { background: #18181b; }
 .grow { flex: 1; min-width: 0; }
 .name { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
@@ -23,7 +23,7 @@ p { margin: 0; font-size: 14px; line-height: 22px; color: #3f3f46; }
 .badge.need { background: #fee2e2; color: #7f1d1d; }
 .badge.ok { background: #dcfce7; color: #14532d; }
 .box { padding: 10px 12px; background: #e4e4e7; border-radius: 8px; font-size: 13px; color: #3f3f46; overflow-wrap: anywhere; }
-.box button { height: 30px; margin-left: 8px; padding: 0 10px; border: 0; background: transparent; color: #2563eb; font-weight: 700; }
+.box button { height: 28px; margin-left: 8px; padding: 0 10px; border: 0; background: transparent; color: #5e5ce6; font-weight: 700; }
 .keys { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 4px 14px; }
 .key { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid #f1f1f3; font-size: 13px; }
 .key:last-child { border-bottom: 0; }
