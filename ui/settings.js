@@ -161,7 +161,8 @@ function scrollTab({ scroll }) {
 function aboutTab() {
   return [
     el('div', { className: 'about' }, el('b', { textContent: 'K캡처' }),
-      el('div', { className: 'desc', textContent: `화면·스크롤·동영상 · 버전 ${view.version}` })),
+      el('div', { className: 'desc', textContent: `화면·스크롤·동영상 · 버전 ${view.version}` }),
+      el('div', { className: 'desc', textContent: '© 2026 아이티해결단(이혁)' })),
     row('소스 코드와 새 버전', '업데이트를 자동으로 확인하지 않습니다. 새 버전은 GitHub Releases에서 직접 받습니다',
       el('span', { className: 'path', textContent: 'github.com/it-solvers/KCapture' })),
     row('라이선스', '이 프로그램은 비상업적 용도로 무료로 쓸 수 있습니다', unit('PolyForm Noncommercial 1.0.0')),
