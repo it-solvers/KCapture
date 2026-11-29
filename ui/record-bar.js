@@ -54,7 +54,7 @@ $('size').addEventListener('click', () => invoke('record_size').catch(console.er
 $('pause').addEventListener('click', () => send('pause'));
 $('stop').addEventListener('click', () => send('stop'));
 $('cancel').addEventListener('click', () => send('stop'));
-// 이 창을 누른 뒤의 Esc는 시작 전 취소다. 다른 프로그램의 Esc는 가져가지 않는다.
+// 시작 전의 Esc는 Rust가 어느 창에 있어도 받는다. 등록하지 못했을 때를 위해 이 창에서도 받는다.
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && waiting) send('stop');
 });

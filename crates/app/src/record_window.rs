@@ -21,6 +21,7 @@ use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, State, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::overlay_window::{self, raise, region_in_view};
 use crate::record_adjust::{self, Region};
@@ -387,9 +388,58 @@ fn publish(app: &AppHandle, progress: Progress) {
     tray::show_recording(app);
 }
 
+/// 녹화를 시작하기 전에 어느 창에 있어도 Esc를 받는다. 버리면 키를 다른 프로그램에 돌려준다.
+struct CancelKey(AppHandle);
+
+/// 시작 전의 취소 키. 다른 캡처 방식의 취소와 같다.
+const CANCEL_KEY: &str = "Escape";
+
+impl CancelKey {
+    fn new(app: &AppHandle) -> Self {
+        let result = app
+            .global_shortcut()
+            .on_shortcut(CANCEL_KEY, |app, _, event| {
+                if event.state == ShortcutState::Pressed {
+                    escape(app);
+                }
+            });
+        // 등록하지 못해도 취소 버튼과 녹화 단축키는 쓸 수 있다.
+        if let Err(e) = result {
+            eprintln!("{CANCEL_KEY} 키를 등록하지 못했습니다: {e}");
+        }
+        Self(app.clone())
+    }
+}
+
+impl Drop for CancelKey {
+    fn drop(&mut self) {
+        // 등록하지 못했으면 실패해도 된다.
+        let _ = self.0.global_shortcut().unregister(CANCEL_KEY);
+    }
+}
+
+/// 크기·커서 창이 열려 있으면 그것만 닫고, 아니면 녹화를 취소한다.
+fn escape(app: &AppHandle) {
+    let open: Vec<_> = PANELS
+        .iter()
+        .filter_map(|l| app.get_webview_window(l))
+        .collect();
+    if open.is_empty() {
+        send(app, RecordCommand::Stop);
+        return;
+    }
+    for window in open {
+        // 이미 닫히는 중이면 실패해도 된다.
+        let _ = window.destroy();
+    }
+    if let Err(e) = tell_panel(app, false) {
+        eprintln!("녹화 상태를 보내지 못했습니다: {e}");
+    }
+}
+
 /// 시작 요청을 기다린다. 취소하면 거짓이다.
 ///
-/// 보던 프로그램을 조작할 수 있도록 이때는 녹화 단축키 말고는 키를 가져가지 않는다.
+/// 보던 프로그램을 조작할 수 있도록 이때는 녹화 단축키와 Esc 말고는 키를 가져가지 않는다.
 fn wait_for_start(messages: &Receiver<Message>, mut adjusted: impl FnMut()) -> bool {
     loop {
         match messages.recv() {
@@ -406,7 +456,7 @@ fn wait_for_start(messages: &Receiver<Message>, mut adjusted: impl FnMut()) -> b
 /// [`COUNTDOWN`]초를 센다. 그동안 녹화 단축키나 취소 버튼을 누르면 거짓이다. "바로 시작"을
 /// 누르면 남은 수를 건너뛰고 참을 돌려준다.
 ///
-/// 영상을 재생할 수 있도록 다른 키는 가져가지 않는다.
+/// 영상을 재생할 수 있도록 녹화 단축키와 Esc 말고는 키를 가져가지 않는다.
 fn count_down(app: &AppHandle, mut progress: Progress, messages: &Receiver<Message>) -> bool {
     progress.phase = Phase::Countdown;
     let started = Instant::now();
@@ -516,6 +566,7 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
             waiting_region,
             move |app, point| covered(app, &on_screen, point),
         );
+        let cancel_key = CancelKey::new(app);
         let started = wait_for_start(messages, || {
             if let Ok((rect, view)) = selected(app) {
                 // 앞의 표시가 원래 커서를 되돌린 다음 새 영역으로 다시 시작한다.
@@ -524,6 +575,8 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
             }
         });
         drop(adjuster);
+        // 시작한 뒤와 소리 질문 창에서는 Esc를 가져가지 않는다.
+        drop(cancel_key);
         if !started {
             println!("녹화를 취소했습니다");
             return Ok(());
@@ -568,9 +621,12 @@ fn record(app: &AppHandle, info: &MonitorInfo, messages: &Receiver<Message>) -> 
         ripple: pointer.ripple_size(),
         pointer: Box::new(pointer),
     });
-    if settings.video.countdown && !count_down(app, progress, messages) {
-        println!("녹화를 취소했습니다");
-        return Ok(());
+    if settings.video.countdown {
+        let _cancel_key = CancelKey::new(app);
+        if !count_down(app, progress, messages) {
+            println!("녹화를 취소했습니다");
+            return Ok(());
+        }
     }
     let (temp, output) = (options.temp.clone(), options.output.clone());
     let recorder = Recorder::start(source, sounds, options, overlay)?;
