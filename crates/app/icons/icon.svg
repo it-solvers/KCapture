@@ -1,7 +1,41 @@
-<!-- K캡처 앱 아이콘: 영역 틀과 녹화 점. icon.png(1024)와 icon.icns의 원본이다. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c8dff"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs>
-  <rect x="26" y="26" width="204" height="204" rx="46" fill="url(#g)"/>
-  <path d="M62 96V70a8 8 0 0 1 8-8h26M160 62h26a8 8 0 0 1 8 8v26M194 160v26a8 8 0 0 1-8 8h-26M96 194H70a8 8 0 0 1-8-8v-26" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round"/>
-  <circle cx="128" cy="128" r="34" fill="#ff453a" stroke="#fff" stroke-width="8"/>
+<!-- K캡처 앱 아이콘: 흰 바탕의 유리 녹화 버튼. icon.png(256)와 icon.icns의 원본이다. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><filter id="base" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity=".28"/></filter>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="170%">
+<feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#000" flood-opacity=".35"/>
+</filter>
+<clipPath id="clip">
+<rect x="100" y="100" width="824" height="824" rx="188"/>
+</clipPath>
+<linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
+<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+</linearGradient>
+<filter id="soft" x="-40%" y="-40%" width="180%" height="190%">
+<feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#3d0004" flood-opacity=".38"/>
+</filter>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
+<stop offset="1" stop-color="#e8e9ee" stop-opacity="1"/>
+</linearGradient>
+<linearGradient id="groove" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#cfd1d9" stop-opacity="1"/>
+<stop offset="1" stop-color="#ffffff" stop-opacity="1"/>
+</linearGradient>
+<radialGradient id="d" cx="0.42" cy="0.32" r="0.72">
+<stop offset="0" stop-color="#ff7a6e" stop-opacity="1"/>
+<stop offset="0.6" stop-color="#f4222d" stop-opacity="1"/>
+<stop offset="1" stop-color="#b80716" stop-opacity="1"/>
+</radialGradient>
+<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#ffffff" stop-opacity="0.75"/>
+<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect x="100" y="100" width="824" height="824" rx="188" fill="url(#bg)" filter="url(#base)"/>
+<circle cx="512" cy="512" r="276" fill="url(#groove)"/>
+<circle cx="512" cy="512" r="244" fill="#d9dbe2"/>
+<circle cx="512" cy="512" r="222" fill="url(#d)" filter="url(#soft)"/>
+<ellipse cx="512" cy="410" rx="146" ry="96" fill="url(#gl)" opacity=".7"/>
+<rect x="100" y="100" width="824" height="824" rx="188" fill="none" stroke="#000" stroke-opacity=".09" stroke-width="4"/>
 </svg>
