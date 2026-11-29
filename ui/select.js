@@ -63,7 +63,7 @@ function render(view) {
   $('rect').hidden = !rect;
   $('label').hidden = !rect;
   $('dim').hidden = !!rect;
-  $('shot').classList.toggle('ready', !!rect);
+  $('place-hint').toggleAttribute('hidden', !(view.fixed && !view.locked));
   if (view.reduced) showMessage('모니터보다 커서 모니터 크기로 줄였습니다');
   if (!rect) {
     placeInfo(null);
@@ -90,27 +90,36 @@ function render(view) {
   placeDock(box);
 }
 
-// 스크롤 캡처의 시작 단추는 녹화 준비 화면처럼 고른 영역 오른쪽 아래 바깥에 둔다. 자리가 없으면
-// 위, 그래도 없으면 안쪽 아래다. 끄는 동안에는 감춘다.
+// 캡처 단추와 크기 선택은 화면 아래에 두지 않고 고른 영역 바로 아래에 둔다. 자리가 없으면 위,
+// 그래도 없으면 안쪽 아래다. 끄는 동안과 고정 크기 틀이 마우스를 따라다니는 동안에는 감춘다.
+// 녹화는 영역을 놓으면 바로 준비 화면으로 가므로 단추가 없다.
 function placeDock(box) {
   const dock = $('dock');
-  if (!dock.classList.contains('mini')) return;
-  const shown = Boolean(box) && !dragging;
-  dock.querySelector('.bar:last-child').hidden = !shown;
+  const shown = Boolean(box) && !dragging && !(state.fixed && !state.locked)
+    && info?.purpose !== 'record';
+  $('actions').hidden = !shown;
+  $('fixed-bar').hidden = !(shown && state.fixed);
+  // 크기를 입력하는 동안에는 입력칸이 달아나지 않게 자리를 지킨다.
+  if (shown && dock.classList.contains('near') && document.activeElement?.tagName === 'INPUT') return;
   dock.classList.toggle('near', shown);
+  dock.classList.toggle('fixed', shown && state.fixed);
   if (!shown) {
     dock.removeAttribute('style');
     return;
   }
   const gap = 10;
   const { offsetWidth: width, offsetHeight: height } = dock;
-  const left = Math.max(4, Math.min(box.right - width, window.innerWidth - width - 4));
+  // 고정 크기는 왼쪽 위를 기준으로 크기가 바뀌므로 왼쪽에, 나머지는 오른쪽에 맞춘다.
+  const wanted = state.fixed ? box.left : box.right - width;
+  const left = Math.max(4, Math.min(wanted, window.innerWidth - width - 4));
   let top = box.bottom + gap;
   if (top + height > window.innerHeight) {
     top = box.top - gap - height;
     // 위에 있는 크기 표시와 겹치면 그 위로 올린다.
-    const info = $('info').getBoundingClientRect();
-    if (info.right > left && info.bottom > top && info.top < top + height) top = info.top - height - 6;
+    const label = $('info').getBoundingClientRect();
+    if (label.right > left && label.left < left + width && label.bottom > top && label.top < top + height) {
+      top = label.top - height - 6;
+    }
     if (top < 0) top = box.bottom - gap - height;
   }
   Object.assign(dock.style, { left: `${left}px`, top: `${top}px` });
@@ -138,7 +147,6 @@ function inputSize() {
 
 // 고정 크기 입력 줄을 보이고, 입력한 크기의 틀을 놓는다.
 function useFixed() {
-  $('fixed-bar').hidden = false;
   const size = inputSize();
   if (!size) return;
   showMessage('');
@@ -284,8 +292,13 @@ $('record').addEventListener('click', () => {
   }
   save('confirm_record');
 });
-$('width').addEventListener('input', useFixed);
-$('height').addEventListener('input', useFixed);
+for (const id of ['width', 'height']) {
+  $(id).addEventListener('input', useFixed);
+  // 입력을 마치면 바뀐 영역 곁으로 옮긴다. 옆 입력칸으로 가는 중이면 그대로 둔다.
+  $(id).addEventListener('blur', () => setTimeout(() => {
+    if (!$('rect').hidden) placeDock($('rect').getBoundingClientRect());
+  }));
+}
 $('save-preset').addEventListener('click', () => {
   const size = inputSize();
   if (!size) return;
@@ -303,18 +316,13 @@ async function start() {
   image = { w: mine.width, h: mine.height };
   drawPresets(info.presets);
   $('scroll').hidden = info.purpose !== 'shot';
+  $('record').hidden = info.purpose !== 'shot';
   if (info.purpose === 'scroll') {
     // 영역을 정한 뒤 저장하지 않고 스크롤 캡처를 시작한다.
     $('shot').textContent = '스크롤 캡처 시작';
-    $('hint').querySelector('b').textContent = 'Space 또는 Enter 시작';
-    $('record').hidden = true;
-    $('quit').hidden = false;
-    $('dock').classList.add('mini');
-    placeDock(null);
+    $('save-hint').textContent = 'Space 또는 Enter 시작';
   }
   if (info.purpose === 'record') {
-    // 고를 것이 없으므로 아래 단추를 두지 않는다.
-    $('dock').querySelector('.bar:last-child').hidden = true;
     $('hint').replaceChildren(Object.assign(document.createElement('b'), { textContent: '끌어서 녹화할 영역을 고르세요' }), ' · 놓으면 녹화 준비 · Esc 취소');
   }
   placeInfo(null);

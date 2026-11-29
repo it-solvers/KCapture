@@ -16,7 +16,7 @@
 
   <div id="info" class="pill">
     <span id="label" hidden><b id="label-size"></b><span id="label-note"></span></span>
-    <span id="hint"><b>Space 또는 Enter 저장</b> · Esc 취소 · 방향키 1픽셀 이동 · Shift + 방향키 10픽셀 이동</span>
+    <span id="hint"><span id="place-hint" hidden><b>클릭하면 위치가 정해지고 크기를 고를 수 있습니다</b> · </span><b id="save-hint">Space 또는 Enter 저장</b> · Esc 취소 · 방향키 1픽셀 이동 · Shift + 방향키 10픽셀 이동</span>
   </div>
 
   <div id="dock">
@@ -31,11 +31,11 @@
       <span id="presets"></span>
       <button id="save-preset" class="dashed" type="button">+ 현재 크기 저장</button>
     </div>
-    <div class="bar">
+    <div id="actions" class="bar" hidden>
       <button id="shot" type="button"><span aria-hidden="true">📷</span> 스크린샷</button>
       <button id="scroll" type="button">스크롤 캡처</button>
       <button id="record" type="button">● 영상 녹화</button>
-      <button id="quit" type="button" title="취소 (Esc)" aria-label="취소" hidden>✕</button>
+      <button id="quit" type="button" title="취소 (Esc)" aria-label="취소">✕</button>
     </div>
   </div>
 

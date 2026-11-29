@@ -29,27 +29,23 @@ button:disabled { cursor: default; opacity: .4; }
 #hint b { color: #9cc2ff; }
 #message { background: rgba(127, 29, 29, .92); max-width: 90vw; white-space: normal; }
 
-#dock { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.bar { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 0 12px; background: rgba(24, 24, 27, .95); border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); white-space: nowrap; font-size: 13px; color: #d4d4d8; }
-.bar button { height: 44px; padding: 0 18px; border: 1px solid #52525b; background: transparent; color: #fff; border-radius: 10px; }
-/* 누를 수 있게 되면 파란 테두리가 퍼지며 깜빡인다. */
-.bar button#shot.ready { border: 2px solid #4c8dff; font-weight: 700; animation: ring 1.4s ease-out infinite; }
-.bar button#shot.ready:hover { background: #1e3a6e; }
-@keyframes ring { 0% { box-shadow: 0 0 0 0 rgba(76, 141, 255, .85); } 100% { box-shadow: 0 0 0 12px rgba(76, 141, 255, 0); } }
-@media (prefers-reduced-motion: reduce) { .bar button#shot.ready { animation: none; box-shadow: 0 0 0 4px rgba(76, 141, 255, .5); } }
-/* 스크롤 캡처의 작은 단추. 녹화 준비 화면의 조작 단추와 같은 모양이며 고른 영역 곁에 둔다. */
-#dock.near { left: 0; bottom: auto; transform: none; align-items: flex-end; gap: 6px; }
-#dock.mini .bar:last-child { min-height: 0; gap: 7px; padding: 4px 5px; border: 1px solid #fff; border-radius: 22px; background: #18181b; box-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
-#dock.mini .bar:last-child button { height: 32px; padding: 0 14px; border: 0; border-radius: 16px; font-size: 13px; font-weight: 700; }
-#dock.mini #shot, #dock.mini #shot.ready { border: 0; background: #2563eb; }
-#dock.mini #shot.ready:hover { background: #1d4ed8; }
-#dock.mini #quit { width: 32px; padding: 0; background: #71717a; }
-.divider { width: 1px; height: 36px; background: #3f3f46; }
-.bar label { display: flex; align-items: center; gap: 8px; }
-.bar input { user-select: text; -webkit-user-select: text; cursor: text; width: 84px; height: 40px; border: 1px solid #4c8dff; background: #18181b; color: #fff; border-radius: 8px; font: inherit; font-size: 15px; text-align: center; }
-#presets { display: flex; gap: 8px; }
-#presets button.on { border-color: #4c8dff; background: #1e3a6e; }
-.bar button.dashed { border: 1px dashed #71717a; color: #d4d4d8; }
+#dock { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 4px 5px; background: #18181b; border: 1px solid #fff; border-radius: 22px; box-shadow: 0 2px 8px rgba(0, 0, 0, .6); white-space: nowrap; font-size: 13px; color: #d4d4d8; }
+.bar button { height: 32px; padding: 0 14px; border: 0; background: #3f3f46; color: #fff; border-radius: 16px; font-size: 13px; font-weight: 700; }
+.bar button:hover { background: #52525b; }
+.bar button#shot { background: #2563eb; }
+.bar button#shot:hover { background: #1d4ed8; }
+.bar button#quit { width: 32px; padding: 0; background: #71717a; }
+/* 단추는 고른 영역 곁에 둔다. 위치는 select.js가 정한다. */
+#dock.near { left: 0; bottom: auto; transform: none; align-items: flex-end; }
+#dock.near.fixed { align-items: flex-start; }
+#fixed-bar { padding-left: 14px; }
+.divider { width: 1px; height: 24px; background: #3f3f46; }
+.bar label { display: flex; align-items: center; gap: 6px; }
+.bar input { user-select: text; -webkit-user-select: text; cursor: text; width: 64px; height: 30px; border: 1px solid #4c8dff; background: #18181b; color: #fff; border-radius: 8px; font: inherit; font-size: 14px; text-align: center; }
+#presets { display: flex; gap: 6px; }
+#presets button.on { background: #1e3a6e; box-shadow: 0 0 0 1px #4c8dff; }
+.bar button.dashed { background: transparent; border: 1px dashed #71717a; color: #d4d4d8; }
 
 #chooser { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; background: rgba(10, 12, 18, .85); z-index: 2; }
 #chooser h1 { margin: 0; font-size: 22px; }
