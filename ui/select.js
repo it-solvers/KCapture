@@ -63,10 +63,8 @@ function render(view) {
   $('rect').hidden = !rect;
   $('label').hidden = !rect;
   $('dim').hidden = !!rect;
-  // 녹화는 안내 글을 통째로 바꾸므로 이 글이 없다.
-  $('place-hint')?.toggleAttribute('hidden', !(view.fixed && !view.locked));
   if (view.reduced) showMessage('모니터보다 커서 모니터 크기로 줄였습니다');
-  if (info?.purpose === 'record') recordHint(!!rect);
+  showHint(view);
   if (!rect) {
     placeInfo(null);
     placeNotice(null);
@@ -90,10 +88,16 @@ function render(view) {
   placeDock(box);
 }
 
-// 녹화는 저장 키가 없다. 끌기 전에는 할 일을, 끄는 동안에는 놓으면 일어날 일을 알린다.
-function recordHint(dragging) {
-  const strong = Object.assign(document.createElement('b'), { textContent: dragging ? '놓으면 녹화 준비' : '끌어서 녹화할 영역을 고르세요' });
-  $('hint').replaceChildren(strong, ' · Esc 취소');
+// 영역을 고르기 전에는 할 일만 알리고, 고른 뒤에 쓸 수 있는 키를 보여 준다.
+function showHint({ rect, fixed, locked }) {
+  const purpose = info?.purpose;
+  let guide = null;
+  if (purpose === 'record') guide = rect ? '놓으면 녹화 준비' : '끌어서 녹화할 영역을 선택하세요';
+  else if (fixed && !locked) guide = '클릭해서 위치를 정하세요';
+  else if (!rect) guide = purpose === 'scroll' ? '끌어서 스크롤 캡처할 영역을 선택하세요' : '끌어서 캡처할 영역을 선택하세요';
+  $('guide').hidden = !guide;
+  $('keys').hidden = !!guide;
+  $('guide-text').textContent = guide ?? '';
 }
 
 // 보호 영상 안내를 영역 가운데에 둔다. 화면 밖으로는 나가지 않는다.
@@ -370,9 +374,9 @@ async function start() {
     $('save-hint').textContent = 'Space·Enter 시작';
   }
   if (info.purpose === 'record') {
-    recordHint(false);
     $('drm-text').textContent = '저작권 보호(DRM) 영상(넷플릭스 등)은 검게 녹화됩니다';
   }
+  showHint({ rect: null, fixed: false, locked: false });
   placeInfo(null);
   $('cards').replaceChildren(...info.monitors.map((m) => {
     const card = document.createElement('button');
