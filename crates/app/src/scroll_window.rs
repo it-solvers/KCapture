@@ -107,6 +107,8 @@ pub struct Progress {
 pub struct ScrollView {
     region: (f64, f64, f64, f64),
     progress: Progress,
+    /// 단추가 영역 아래 바깥에 있다.
+    below: bool,
 }
 
 struct Active {
@@ -141,24 +143,27 @@ pub fn finish(app: &AppHandle) {
     send(app, ScrollCommand::Finish);
 }
 
-/// 단추를 놓을 위치. 영역 안 오른쪽 아래에 둔다. 영역이 작아 대신 스크롤할 가운데를 가리면
-/// 영역 바깥 오른쪽 아래에, 자리가 없으면 위에 둔다.
+/// 단추를 놓을 위치. 영역 바깥 오른쪽 아래에 둔다. 자리가 없으면 안쪽 오른쪽 아래에 두고,
+/// 영역이 작아 대신 스크롤할 가운데를 가리면 위에 둔다.
 fn bar_position(region: (f64, f64, f64, f64), screen: (f64, f64)) -> (f64, f64) {
     let (x, y, w, h) = region;
     let (bar_w, bar_h) = BAR_SIZE;
-    let left = (x + w - GAP - bar_w).clamp(0.0, (screen.0 - bar_w).max(0.0));
-    let inside = y + h - GAP - bar_h;
+    let right = |gap: f64| (x + w - gap - bar_w).clamp(0.0, (screen.0 - bar_w).max(0.0));
+    if below(region, screen) {
+        return (right(0.0), y + h + GAP);
+    }
+    let inside = (right(GAP), (y + h - GAP - bar_h).max(0.0));
     // 가운데 아래로 단추 창이 들어갈 자리가 있어야 안쪽에 둔다.
-    let top = if h / 2.0 >= bar_h + GAP * 2.0 {
+    if h / 2.0 >= bar_h + GAP * 2.0 || y - GAP - bar_h < 0.0 {
         inside
-    } else if y + h + GAP + bar_h <= screen.1 {
-        y + h + GAP
-    } else if y - GAP - bar_h >= 0.0 {
-        y - GAP - bar_h
     } else {
-        inside
-    };
-    (left, top.max(0.0))
+        (right(0.0), y - GAP - bar_h)
+    }
+}
+
+/// 단추 창이 영역 아래 바깥에 들어가는지 여부. 그때는 단추를 창의 위쪽에 붙여 영역에 가깝게 둔다.
+fn below(region: (f64, f64, f64, f64), screen: (f64, f64)) -> bool {
+    region.1 + region.3 + GAP + BAR_SIZE.1 <= screen.1
 }
 
 /// 영역 위에 테두리와 막대를 띄우고 스크롤 캡처를 시작한다.
@@ -172,8 +177,10 @@ pub fn start(
     selectors: Vec<String>,
 ) {
     let (commands, receiver) = channel();
+    let region = region_in_view(&info, rect);
     let view = ScrollView {
-        region: region_in_view(&info, rect),
+        region,
+        below: below(region, info.logical_size()),
         progress: Progress {
             height: rect.h,
             can_scroll: is_granted(Permission::Accessibility),
@@ -586,12 +593,15 @@ mod tests {
     const SCREEN: (f64, f64) = (1500.0, 900.0);
 
     #[test]
-    fn bar_sits_at_bottom_right_inside_or_outside_small_regions() {
+    fn bar_sits_outside_bottom_right_when_there_is_room() {
         let at = |region| bar_position(region, SCREEN);
-        assert_eq!(at((500.0, 100.0, 600.0, 500.0)), (772.0, 520.0));
-        // 낮은 영역은 아래 바깥, 화면 끝이면 위 바깥.
-        assert_eq!(at((500.0, 100.0, 600.0, 120.0)), (772.0, 228.0));
-        assert_eq!(at((500.0, 780.0, 600.0, 120.0)), (772.0, 700.0));
+        assert_eq!(at((500.0, 100.0, 600.0, 500.0)), (780.0, 608.0));
+        assert_eq!(at((500.0, 100.0, 600.0, 120.0)), (780.0, 228.0));
+        // 아래에 자리가 없으면 안쪽, 낮은 영역이면 위 바깥.
+        assert_eq!(at((500.0, 300.0, 600.0, 590.0)), (772.0, 810.0));
+        assert_eq!(at((500.0, 780.0, 600.0, 120.0)), (780.0, 700.0));
+        assert!(below((500.0, 100.0, 600.0, 500.0), SCREEN));
+        assert!(!below((500.0, 300.0, 600.0, 590.0), SCREEN));
         // 화면 밖으로 나가지 않는다.
         assert_eq!(at((0.0, 0.0, 100.0, 600.0)).0, 0.0);
     }

@@ -8,6 +8,7 @@ body { font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", syste
 .border #region.top span { display: none; }
 /* 조작 단추의 모양은 tool.css다. 이름표는 창이 작아 위의 안내 자리에 보여 준다. */
 .bar { display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 2px; }
+.bar.below { flex-direction: column-reverse; }
 .bar .tool { margin: 5px; }
 .bar .tool .ib[data-tip]::after { content: none !important; }
 .length { margin: 0 4px 0 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }

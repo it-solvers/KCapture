@@ -75,4 +75,8 @@ document.addEventListener('keydown', (event) => {
 });
 
 appWindow.listen('scroll-progress', (event) => render(event.payload));
-invoke('scroll_view').then((view) => render(view.progress));
+invoke('scroll_view').then((view) => {
+  // 영역 아래에 있으면 단추를 영역에 가깝게 위로 붙이고 안내를 그 아래에 둔다.
+  document.body.classList.toggle('below', view.below);
+  render(view.progress);
+});
