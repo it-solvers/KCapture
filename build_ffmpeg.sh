@@ -66,7 +66,8 @@ echo "== FFmpeg"
     cd "$work/ffmpeg-$FFMPEG_VERSION"
     # 이 컴퓨터에 설치된 다른 라이브러리는 찾지 않고 방금 만든 x264만 쓴다.
     # shellcheck disable=SC2086
-    PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" ./configure --prefix="$prefix" \
+    # 설치하지 않으므로 prefix는 쓰지 않는다. 만든 컴퓨터의 경로가 남지 않게 정해 둔 값을 준다.
+    PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" ./configure --prefix=/kcapture \
         --pkg-config-flags=--static $options
     make -j"$jobs"
 )

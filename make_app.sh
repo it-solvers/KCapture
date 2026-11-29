@@ -6,7 +6,10 @@ cd "$(dirname "$0")"
 # 함께 넣을 FFmpeg가 없거나 만드는 방법이 바뀌었으면 공식 소스로 만든다.
 [ -x target/ffmpeg/ffmpeg ] && [ ! build_ffmpeg.sh -nt target/ffmpeg/ffmpeg ] || sh build_ffmpeg.sh
 
-cargo build --release -p KCapture
+# 만든 컴퓨터의 폴더 경로(사용자 이름 포함)가 실행 파일에 남지 않게 바꿔 적는다.
+export RUSTFLAGS="--remap-path-prefix=$PWD=/KCapture --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$HOME=/home"
+# custom-protocol은 배포용 방식이다. 없으면 개발용으로 만들어져 폴더 경로가 함께 들어간다.
+cargo build --release -p KCapture --features tauri/custom-protocol
 
 version=$(cargo pkgid -p KCapture | sed 's/.*[#@]//')
 app=target/KCapture.app
@@ -15,6 +18,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp target/release/KCapture "$app/Contents/MacOS/KCapture"
 cp target/ffmpeg/ffmpeg "$app/Contents/Resources/ffmpeg"
 cp -R target/ffmpeg/licenses "$app/Contents/Resources/licenses"
+python3 -I licenses.py "$app/Contents/Resources/licenses/Rust-libraries.txt"
+cp crates/app/icons/icon.icns "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -24,6 +29,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundleName</key><string>KCapture</string>
     <key>CFBundleDisplayName</key><string>K캡처</string>
     <key>CFBundleExecutable</key><string>KCapture</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>

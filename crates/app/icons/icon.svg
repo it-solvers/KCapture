@@ -1,0 +1,7 @@
+<!-- K캡처 앱 아이콘: 영역 틀과 녹화 점. icon.png(1024)와 icon.icns의 원본이다. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c8dff"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs>
+  <rect x="26" y="26" width="204" height="204" rx="46" fill="url(#g)"/>
+  <path d="M62 96V70a8 8 0 0 1 8-8h26M160 62h26a8 8 0 0 1 8 8v26M194 160v26a8 8 0 0 1-8 8h-26M96 194H70a8 8 0 0 1-8-8v-26" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="128" cy="128" r="34" fill="#ff453a" stroke="#fff" stroke-width="8"/>
+</svg>

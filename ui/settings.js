@@ -165,7 +165,7 @@ function aboutTab() {
     row('소스 코드와 새 버전', '업데이트를 자동으로 확인하지 않습니다. 새 버전은 GitHub Releases에서 직접 받습니다',
       el('span', { className: 'path', textContent: 'github.com/it-solvers/KCapture' })),
     row('라이선스', '이 프로그램은 비상업적 용도로 무료로 쓸 수 있습니다', unit('PolyForm Noncommercial 1.0.0')),
-    row('함께 들어 있는 프로그램', 'FFmpeg(영상 변환 도구)와 x264(영상 압축 도구)를 별도 프로그램으로 실행합니다. 소스 위치와 라이선스(GPL, 소스 공개 의무)를 볼 수 있습니다',
+    row('함께 들어 있는 프로그램', 'FFmpeg(영상 변환 도구)와 x264(영상 압축 도구)를 별도 프로그램으로 실행합니다. 소스 위치와 라이선스(GPL, 소스 공개 의무), 함께 쓰는 Rust 라이브러리 목록을 볼 수 있습니다',
       el('button', { type: 'button', className: 'btn', textContent: '목록 보기', onclick: () => invoke('settings_licenses').catch((e) => showMessage(String(e))) })),
     row('개인 정보', '화면 내용은 이 컴퓨터 밖으로 나가지 않으며 로그에도 남기지 않습니다', unit('네트워크 통신 없음')),
     row('화면 안내', '처음 실행 때 본 화면 안내를 다시 봅니다',
