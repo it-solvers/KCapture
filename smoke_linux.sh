@@ -18,8 +18,9 @@ xsetroot -solid '#336699'
 
 fail() { echo "실패: $1" >&2; cat "$out/app.log" >&2 || true; exit 1; }
 
-kcapture shot --out "$out/shot.png" --no-clipboard || fail "명령줄 캡처"
-[ "$(identify -format %wx%h "$out/shot.png")" = 1280x800 ] || fail "캡처 크기"
+# --out은 저장할 폴더다.
+kcapture shot --out "$out/shot" --no-clipboard || fail "명령줄 캡처"
+[ "$(identify -format %wx%h "$out"/shot/*.png)" = 1280x800 ] || fail "캡처 크기"
 
 kcapture >"$out/app.log" 2>&1 &
 app=$!
