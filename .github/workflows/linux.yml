@@ -2,8 +2,6 @@
 name: linux
 on:
   workflow_dispatch:
-  push:
-    branches: [linux-port]
 permissions:
   contents: read
 jobs:

@@ -2,7 +2,7 @@
 
 <h1 align="center">K캡처 (KCapture)</h1>
 
-<p align="center"><b>화면·스크롤·동영상</b> — 인터넷 없이 쓰는 맥·윈도우 캡처 앱</p>
+<p align="center"><b>화면·스크롤·동영상</b> — 인터넷 없이 쓰는 맥·윈도우·우분투 캡처 앱</p>
 
 <p align="center"><a href="https://github.com/it-solvers/KCapture/releases/latest"><b>⬇️ 최신 버전 내려받기</b></a></p>
 
@@ -42,6 +42,22 @@
 두 경고는 정식 코드 서명(만든 사람 인증)이 없고 새 파일이라 내려받은 사람이 적어서 나옵니다. 버튼 이름은 브라우저 버전에 따라 조금 다를 수 있습니다.
 
 단축키는 `Alt`+`Shift`+`1`~`6`, `L`이며 아래 사용법의 `⌥ ⇧` 자리에 `Alt` `Shift`를 씁니다. 윈도우판은 가상 컴퓨터의 Windows 11(Arm)에서 시험했고, **Windows 10과 실제 인텔·AMD PC에서는 시험하지 못했습니다.** 녹화 중에는 화면에 원래 커서가 함께 보입니다.
+
+## 설치 (Ubuntu)
+
+**Ubuntu 24.04 LTS, 64비트(Intel·AMD), X11(Xorg) 화면**에서 씁니다. 우분투의 기본 화면 방식인 Wayland에서는 캡처할 수 없습니다.
+
+1. 로그아웃한 뒤, 로그인 화면에서 사용자를 누르고 오른쪽 아래 톱니바퀴에서 **Ubuntu on Xorg**를 고릅니다.
+2. [릴리스 페이지](https://github.com/it-solvers/KCapture/releases/latest)에서 `KCapture-버전-ubuntu-x64.deb`를 내려받습니다.
+3. 내려받은 폴더에서 터미널을 열고 설치합니다.
+
+```sh
+sudo apt install ./KCapture-*-ubuntu-x64.deb
+```
+
+앱 목록에서 **K캡처**를 실행하면 상단 표시줄에 아이콘이 생깁니다. 단축키는 윈도우와 같이 `Alt`+`Shift`+`1`~`6`, `L`입니다.
+
+우분투판은 **시험판**입니다. 빌드 서버의 가상 화면에서 영역 캡처, 영상 녹화(컴퓨터 소리), 스크롤 캡처를 확인했고, **실제 우분투 컴퓨터, 마이크, 상단 표시줄 아이콘, 모니터 여러 대, 화면 배율은 시험하지 못했습니다.** 녹화 영역 안에 K캡처의 조작 버튼이 있으면 영상에 함께 들어갑니다. 스크롤 캡처는 움직이지 않는 글자가 선택 영역에 걸리지 않게 내용 부분만 고르세요.
 
 ## 설치 (macOS)
 
@@ -113,6 +129,7 @@ cd KCapture
 sh make_app.sh   # target/KCapture.app
 sh make_dmg.sh   # 설치 파일(.dmg)
 sh make_installer.sh  # 윈도우 설치 파일(.exe), 맥에서 만듦
+sh make_deb.sh   # 우분투 설치 파일(.deb), 우분투에서 만듦
 sh check.sh      # 형식, clippy, 테스트
 ```
 
