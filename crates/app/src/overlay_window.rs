@@ -58,8 +58,32 @@ fn set_alpha(window: &WebviewWindow, alpha: f64) {
         // SAFETY: 살아 있는 창의 NSWindow이며 호출하는 쪽이 메인 스레드다.
         unsafe { kcapture_platform::set_window_alpha(pointer, alpha) };
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    if let Ok(gtk_window) = window.gtk_window() {
+        use gtk::prelude::WidgetExt;
+        gtk_window.set_opacity(alpha);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let _ = (window, alpha);
+}
+
+/// 우분투의 창 관리자는 보통 창을 상단 표시줄 아래로 밀어낸다. 테두리와 버튼 창은 창 관리자를
+/// 거치지 않게(override-redirect) 바꿔 원하는 자리에 그대로 놓는다.
+#[cfg(target_os = "linux")]
+fn unmanaged(window: &WebviewWindow) {
+    use gtk::prelude::{GtkWindowExt, WidgetExt};
+
+    let Ok(gtk_window) = window.gtk_window() else {
+        return;
+    };
+    gtk_window.set_accept_focus(false);
+    // 이미 보이는 창은 숨겼다가 다시 보여야 적용된다.
+    gtk_window.hide();
+    gtk_window.realize();
+    if let Some(surface) = gtk_window.window() {
+        surface.set_override_redirect(true);
+    }
+    gtk_window.show();
 }
 
 /// 창을 안 보이게 둔 채 높이를 정하고 원하는 위치에 다시 놓는다. `above_menu_bar`가 없으면
@@ -73,6 +97,16 @@ pub fn raise(
     window.run_on_main_thread(move || {
         // 그려지기 전과 맞바꾸기 전에는 보이지 않는다.
         set_alpha(&target, 0.0);
+        #[cfg(target_os = "linux")]
+        {
+            unmanaged(&target);
+            // 테두리 창은 다시 보인 뒤에도 클릭을 아래 창으로 넘겨야 한다.
+            if target.label().ends_with("-border")
+                && let Err(e) = target.set_ignore_cursor_events(true)
+            {
+                eprintln!("테두리 창을 클릭에서 빼지 못했습니다: {e}");
+            }
+        }
         #[cfg(target_os = "macos")]
         if let Ok(pointer) = target.ns_window() {
             // SAFETY: 방금 만든 창의 NSWindow이며 메인 스레드에서 실행 중이다.
@@ -139,6 +173,15 @@ pub fn pin(
         window.set_position(tauri::PhysicalPosition::new(x, y))?;
         let scaled = |v: f64| (v * info.scale).round() as u32;
         window.set_size(tauri::PhysicalSize::new(scaled(size.0), scaled(size.1)))?;
+    }
+    // 모니터를 덮는 창(영역 선택)은 전체 화면으로 해야 상단 표시줄까지 덮는다.
+    #[cfg(target_os = "linux")]
+    if window.label().ends_with("-border") {
+        window.set_position(tauri::LogicalPosition::new(info.origin.0, info.origin.1))?;
+        window.set_size(tauri::LogicalSize::new(size.0, size.1))?;
+    } else if at == (0.0, 0.0) && size == info.logical_size() {
+        window.set_position(tauri::LogicalPosition::new(info.origin.0, info.origin.1))?;
+        window.set_fullscreen(true)?;
     }
     #[cfg(not(windows))]
     let _ = (window, info, at, size);

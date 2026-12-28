@@ -16,6 +16,8 @@ mod single;
 mod trash;
 #[cfg(windows)]
 mod win_monitors;
+#[cfg(target_os = "linux")]
+mod x11;
 
 pub use clipboard::{ClipboardError, copy_image};
 pub use console::attach_parent_console;

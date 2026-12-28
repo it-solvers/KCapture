@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "KCapture"
-version = "1.1.2"
+version = "1.2.0"
 dependencies = [
  "KCapture-audio",
  "KCapture-capture",
@@ -14,6 +14,7 @@ dependencies = [
  "KCapture-scroll",
  "anyhow",
  "chrono",
+ "gtk",
  "serde",
  "tauri",
  "tauri-build",
@@ -23,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "KCapture-audio"
-version = "1.1.2"
+version = "1.2.0"
 dependencies = [
  "cpal",
  "screencapturekit",
@@ -32,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "KCapture-capture"
-version = "1.1.2"
+version = "1.2.0"
 dependencies = [
  "KCapture-core",
  "core-graphics",
@@ -44,12 +45,13 @@ dependencies = [
  "thiserror 2.0.21",
  "windows 0.62.2",
  "windows-capture",
+ "x11rb",
  "xcap",
 ]
 
 [[package]]
 name = "KCapture-core"
-version = "1.1.2"
+version = "1.2.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -58,23 +60,25 @@ dependencies = [
 
 [[package]]
 name = "KCapture-platform"
-version = "1.1.2"
+version = "1.2.0"
 dependencies = [
  "KCapture-core",
  "arboard",
  "block2",
  "core-graphics",
  "foreign-types-shared",
+ "gtk",
  "libc",
  "objc2",
  "thiserror 2.0.21",
  "trash",
  "windows 0.62.2",
+ "x11rb",
 ]
 
 [[package]]
 name = "KCapture-record"
-version = "1.1.2"
+version = "1.2.0"
 dependencies = [
  "KCapture-audio",
  "KCapture-capture",
@@ -85,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "KCapture-scroll"
-version = "1.1.2"
+version = "1.2.0"
 dependencies = [
  "KCapture-core",
  "image",

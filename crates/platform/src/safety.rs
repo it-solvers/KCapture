@@ -245,6 +245,11 @@ mod mac {
     }
 }
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{ask, display_state, is_asking, screen_unavailable};
+
 /// 화면의 지금 상태. 연결이 끊겼으면 `None`이다.
 #[cfg(target_os = "macos")]
 pub fn display_state(id: u32) -> Option<DisplayState> {
@@ -271,7 +276,7 @@ pub fn is_asking() -> bool {
 }
 
 /// 질문 창 여부. 이 운영체제에서는 질문 창이 없다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn is_asking() -> bool {
     false
 }
@@ -291,19 +296,19 @@ pub fn set_sudden_termination(allowed: bool) {
 }
 
 /// 화면 상태. 이 운영체제에서는 아직 확인하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn display_state(_id: u32) -> Option<DisplayState> {
     None
 }
 
 /// 화면 사용 가능 여부. 이 운영체제에서는 아직 확인하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn screen_unavailable(_id: u32) -> bool {
     false
 }
 
 /// 질문 창. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn ask(_title: &str, _message: &str, _buttons: &[&str]) -> Option<usize> {
     None
 }

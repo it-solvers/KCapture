@@ -10,5 +10,5 @@ pub mod settings;
 mod types;
 
 pub use error::Error;
-pub use monitor::MonitorInfo;
+pub use monitor::{MonitorInfo, scale_from_resources};
 pub use types::{CaptureTarget, Frame, MonitorId, PixelFormat, Rect, WindowId};

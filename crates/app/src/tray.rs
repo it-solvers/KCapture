@@ -162,9 +162,9 @@ fn perform(app: &AppHandle, action: Action, settle: Duration) {
     });
 }
 
-/// 평소의 아이콘. 맥은 메뉴 막대의 밝기에 맞춰 칠해지는 모양만, 윈도우는 밝고 어두운 작업 표시줄에서
+/// 평소의 아이콘. 맥은 메뉴 막대의 밝기에 맞춰 칠해지는 모양만, 윈도우와 우분투는 밝고 어두운 작업 표시줄에서
 /// 모두 보이도록 색이 있는 앱 아이콘을 쓴다.
-const TRAY_ICON: &[u8] = if cfg!(windows) {
+const TRAY_ICON: &[u8] = if cfg!(any(windows, target_os = "linux")) {
     include_bytes!("../icons/tray-windows.png")
 } else {
     include_bytes!("../icons/tray.png")

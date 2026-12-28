@@ -30,6 +30,9 @@ pub struct KeepAwake {
     // 다른 스레드로 넘길 수 없게 한다.
     #[cfg(windows)]
     _thread: std::marker::PhantomData<*const ()>,
+    // 살아 있는 동안 잠자기를 막는 도우미 프로그램.
+    #[cfg(target_os = "linux")]
+    inhibitor: Option<std::process::Child>,
 }
 
 impl KeepAwake {
@@ -63,8 +66,27 @@ impl KeepAwake {
         }
     }
 
+    /// 잠자기를 막기 시작한다. 우분투의 `gnome-session-inhibit`를 실행해 둔다.
+    #[cfg(target_os = "linux")]
+    pub fn new(reason: &str) -> Self {
+        let inhibitor = std::process::Command::new("gnome-session-inhibit")
+            .args([
+                "--app-id",
+                "kcapture",
+                "--inhibit",
+                "idle:suspend",
+                "--reason",
+            ])
+            .arg(reason)
+            .arg("--inhibit-only")
+            .spawn()
+            .map_err(|e| eprintln!("잠자기를 막지 못했습니다: {e}"))
+            .ok();
+        Self { inhibitor }
+    }
+
     /// 이 운영체제에서는 아직 막지 않는다.
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     pub fn new(_reason: &str) -> Self {
         Self {}
     }
@@ -82,6 +104,17 @@ fn request(state: EXECUTION_STATE) {
 impl Drop for KeepAwake {
     fn drop(&mut self) {
         request(ES_CONTINUOUS);
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for KeepAwake {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.inhibitor.take() {
+            // 이미 끝났으면 실패해도 된다.
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }
 

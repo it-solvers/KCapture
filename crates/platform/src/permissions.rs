@@ -109,11 +109,11 @@ pub fn open_permission_settings(permission: Permission) -> Result<(), OpenError>
     ))
 }
 
-/// 권한이 허용되어 있는지 여부. 윈도우는 프로그램이 따로 허용받지 않는다. 윈도우 설정에서
+/// 권한이 허용되어 있는지 여부. 윈도우와 리눅스(X11)는 프로그램이 따로 허용받지 않는다. 윈도우 설정에서
 /// 마이크를 막았으면 녹음을 시작할 때 오류가 난다.
 #[cfg(not(target_os = "macos"))]
 pub fn is_granted(_permission: Permission) -> bool {
-    cfg!(windows)
+    cfg!(any(windows, target_os = "linux"))
 }
 
 /// 윈도우 설정의 마이크 화면을 연다. 다른 항목은 윈도우에서 허용받지 않는다.

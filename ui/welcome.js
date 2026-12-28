@@ -27,7 +27,7 @@ const button = (textContent, onclick, className = '') => el('button', { type: 'b
 async function reload() {
   try {
     view = await invoke('welcome_view');
-    if (view.state === 'permission') step = window.WIN ? 2 : 3;
+    if (view.state === 'permission') step = window.NO_PERMISSION ? 2 : 3;
     render();
   } catch (error) {
     showMessage(String(error));
@@ -60,7 +60,7 @@ function intro() {
     ['단축키 확인하기', '캡처·녹화 단축키를 안내합니다. 나중에 설정에서 바꿀 수 있습니다.'],
   ];
   // 윈도우는 화면 캡처를 따로 허용받지 않아 권한 화면 없이 두 단계로 끝낸다.
-  if (!window.WIN) items.push(['화면 녹화 권한 허용하기', '시스템 설정에서 허용한 뒤 앱을 다시 시작해야 할 수 있습니다.']);
+  if (!window.NO_PERMISSION) items.push(['화면 녹화 권한 허용하기', '시스템 설정에서 허용한 뒤 앱을 다시 시작해야 할 수 있습니다.']);
   const detail = step === 1
     ? el('div', { className: 'box' }, el('span', { textContent: `저장 위치: ${view.folder}` }), button('변경', pickFolder))
     : el('div', { className: 'keys' }, ...view.hotkeys.map(([name, key]) => el('div', { className: 'key' },
@@ -68,7 +68,7 @@ function intro() {
   return [
     el('div', { className: 'step-label', textContent: `처음 실행 안내 · ${step} / ${items.length}` }),
     el('h1', { textContent: 'K캡처에 오신 것을 환영합니다' }),
-    el('p', { textContent: `화면 캡처, 스크롤 캡처, 영상 녹화를 인터넷 없이 쓸 수 있습니다. 시작 전에 ${window.WIN ? '두' : '세'} 가지만 확인합니다.` }),
+    el('p', { textContent: `화면 캡처, 스크롤 캡처, 영상 녹화를 인터넷 없이 쓸 수 있습니다. 시작 전에 ${window.NO_PERMISSION ? '두' : '세'} 가지만 확인합니다.` }),
     ...items.map(([name, desc], i) => el('div', { className: 'item' },
       el('div', { className: i + 1 === step ? 'number on' : 'number', textContent: String(i + 1) }),
       el('div', { className: 'grow' }, el('div', { className: 'name', textContent: name }), el('div', { className: 'desc', textContent: desc })))),
@@ -76,8 +76,8 @@ function intro() {
     el('div', { className: 'footer' },
       button('건너뛰기', () => go('done')),
       el('span', { className: 'spacer' }),
-      button(window.WIN && step === 2 ? '시작하기' : '다음', () => {
-        if (step === 1) { step = 2; render(); } else go(window.WIN ? 'tour' : 'permission');
+      button(window.NO_PERMISSION && step === 2 ? '시작하기' : '다음', () => {
+        if (step === 1) { step = 2; render(); } else go(window.NO_PERMISSION ? 'tour' : 'permission');
       }, 'primary')),
   ];
 }

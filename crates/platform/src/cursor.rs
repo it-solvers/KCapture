@@ -248,6 +248,11 @@ mod win;
 #[cfg(windows)]
 pub use win::{button_down, click_count, cursor_image};
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{button_down, click_count, cursor_image, set_cursor_hidden};
+
 /// 지금 화면에 보이는 커서 모양. `scale`은 화면 좌표 1에 해당하는 픽셀 수다.
 ///
 /// 읽을 수 없으면 `None`이다.
@@ -278,25 +283,25 @@ pub fn set_cursor_hidden(hidden: bool) -> bool {
 
 /// 커서를 숨긴다. 윈도우는 다른 프로그램 위의 커서를 안전하게 숨길 방법이 없어 원래 커서가 함께
 /// 보인다(영상에는 들어가지 않는다).
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn set_cursor_hidden(_hidden: bool) -> bool {
     false
 }
 
 /// 커서 모양. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn cursor_image(_scale: f64) -> Option<CursorImage> {
     None
 }
 
 /// 버튼 상태. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn button_down() -> bool {
     false
 }
 
 /// 클릭 횟수. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn click_count() -> u32 {
     0
 }

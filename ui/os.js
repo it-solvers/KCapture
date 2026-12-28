@@ -2,4 +2,7 @@
 'use strict';
 
 window.WIN = navigator.userAgent.includes('Windows');
+window.LINUX = navigator.userAgent.includes('Linux');
+// 윈도우와 리눅스(X11)는 화면 녹화 권한을 따로 허용받지 않는다.
+window.NO_PERMISSION = window.WIN || window.LINUX;
 if (window.WIN) document.documentElement.classList.add('win');

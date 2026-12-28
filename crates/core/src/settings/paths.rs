@@ -35,7 +35,33 @@ pub fn default_config_path() -> Result<PathBuf, SettingsError> {
     Ok(config_root()?.join("KCapture").join("config.toml"))
 }
 
-/// 기본 저장 폴더(사용자 폴더의 `Pictures/K캡처`).
+/// 기본 저장 폴더(사용자의 그림 폴더 안의 `K캡처`).
 pub fn default_save_dir() -> Result<PathBuf, SettingsError> {
-    Ok(env_dir(HOME_VAR)?.join("Pictures").join("K캡처"))
+    Ok(pictures_dir(env_dir(HOME_VAR)?).join("K캡처"))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn pictures_dir(home: PathBuf) -> PathBuf {
+    home.join("Pictures")
+}
+
+/// 리눅스는 언어에 따라 그림 폴더의 이름이 다르다(한국어 우분투는 `사진`).
+#[cfg(target_os = "linux")]
+fn pictures_dir(home: PathBuf) -> PathBuf {
+    std::fs::read_to_string(home.join(".config/user-dirs.dirs"))
+        .ok()
+        .and_then(|text| {
+            text.lines().find_map(|line| {
+                let value = line
+                    .trim()
+                    .strip_prefix("XDG_PICTURES_DIR=")?
+                    .trim_matches('"');
+                let path = match value.strip_prefix("$HOME/") {
+                    Some(rest) => home.join(rest),
+                    None => PathBuf::from(value),
+                };
+                (path.is_absolute() && path != home).then_some(path)
+            })
+        })
+        .unwrap_or_else(|| home.join("Pictures"))
 }

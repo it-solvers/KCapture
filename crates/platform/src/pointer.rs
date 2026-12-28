@@ -48,6 +48,11 @@ mod mac {
 #[cfg(windows)]
 mod win;
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{pointer_position, scroll_down, warp_pointer};
+
 /// 지금 마우스 위치(OS 화면 좌표, 배율 적용 전).
 #[cfg(target_os = "macos")]
 pub fn pointer_position() -> Result<(f64, f64), InputError> {
@@ -70,19 +75,19 @@ pub fn scroll_down(points: i32) -> Result<(), InputError> {
 }
 
 /// 지금 마우스 위치. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn pointer_position() -> Result<(f64, f64), InputError> {
     Err(InputError("이 운영체제에서는 지원하지 않습니다"))
 }
 
 /// 마우스를 옮긴다. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn warp_pointer(_point: (f64, f64)) -> Result<(), InputError> {
     Err(InputError("이 운영체제에서는 지원하지 않습니다"))
 }
 
 /// 아래로 스크롤한다. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn scroll_down(_points: i32) -> Result<(), InputError> {
     Err(InputError("이 운영체제에서는 지원하지 않습니다"))
 }

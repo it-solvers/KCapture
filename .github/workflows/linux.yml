@@ -1,0 +1,35 @@
+# 우분투용 설치 파일을 만들고 가상 화면에서 켜 본다.
+name: linux
+on:
+  workflow_dispatch:
+  push:
+    branches: [linux-port]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: 필요한 패키지
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev \
+            ffmpeg xvfb xdotool x11-xserver-utils mutter dbus-x11 pulseaudio pulseaudio-utils imagemagick fonts-noto-cjk
+          rustup toolchain install stable --profile minimal -c clippy -c rustfmt
+          rustup default stable
+      - name: 검사
+        run: sh check.sh
+      - name: 설치 파일 만들기
+        run: sh make_deb.sh
+      - name: 설치하고 가상 화면에서 켜 보기
+        run: |
+          sudo apt-get install -y ./target/KCapture-*-ubuntu-x64.deb
+          dbus-run-session -- sh smoke_linux.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kcapture-ubuntu
+          path: |
+            target/*.deb
+            smoke/

@@ -4,6 +4,8 @@
 
 use std::time::Instant;
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(any(target_os = "macos", windows, test))]
@@ -81,19 +83,37 @@ pub fn microphone_supported() -> bool {
 }
 
 /// 마이크. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn microphone() -> Result<Box<dyn AudioSource>, AudioError> {
     Err(AudioError::Unsupported)
 }
 
 /// 마이크 지원 여부. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn microphone_supported() -> bool {
     false
 }
 
 /// 컴퓨터 소리. 이 운영체제에서는 아직 지원하지 않는다.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn system_audio() -> Result<Box<dyn AudioSource>, AudioError> {
     Err(AudioError::Unsupported)
+}
+
+/// 컴퓨터 소리를 녹음하기 시작한다. 기본 출력 장치의 되받기(monitor)를 읽는다.
+#[cfg(target_os = "linux")]
+pub fn system_audio() -> Result<Box<dyn AudioSource>, AudioError> {
+    linux::start_system()
+}
+
+/// 설정에서 고른 기본 마이크를 녹음하기 시작한다.
+#[cfg(target_os = "linux")]
+pub fn microphone() -> Result<Box<dyn AudioSource>, AudioError> {
+    linux::start_microphone()
+}
+
+/// 마이크를 녹음할 수 있는지 여부.
+#[cfg(target_os = "linux")]
+pub fn microphone_supported() -> bool {
+    true
 }

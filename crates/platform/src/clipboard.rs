@@ -16,10 +16,30 @@ pub fn copy_image(frame: &Frame) -> Result<(), ClipboardError> {
             }
         }
     }
-    arboard::Clipboard::new()?.set_image(arboard::ImageData {
+    set(arboard::ImageData {
         width: frame.width() as usize,
         height: frame.height() as usize,
         bytes: rgba.into(),
-    })?;
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn set(image: arboard::ImageData<'_>) -> Result<(), ClipboardError> {
+    arboard::Clipboard::new()?.set_image(image)?;
+    Ok(())
+}
+
+/// X11의 클립보드는 복사한 프로그램이 내용을 들고 있어야 하므로 연결을 버리지 않는다.
+#[cfg(target_os = "linux")]
+fn set(image: arboard::ImageData<'_>) -> Result<(), ClipboardError> {
+    use std::sync::{Mutex, PoisonError};
+
+    static KEPT: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    let clipboard = match kept.take() {
+        Some(clipboard) => clipboard,
+        None => arboard::Clipboard::new()?,
+    };
+    kept.insert(clipboard).set_image(image)?;
     Ok(())
 }
