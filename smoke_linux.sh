@@ -77,7 +77,7 @@ import -window root "$out/9-long.png"
 before=$(ls "$folder"/*.png | wc -l)
 xdotool key alt+shift+4
 sleep 5
-xdotool mousemove 60 160 mousedown 1 mousemove 560 560 mouseup 1
+xdotool mousemove 100 200 mousedown 1 mousemove 560 600 mouseup 1
 sleep 4
 import -window root "$out/10-scroll-ready.png"
 for i in 1 2 3; do xdotool key space; sleep 4; done
