@@ -64,5 +64,30 @@ ffprobe -v error -show_entries stream=codec_name,width,height -show_entries form
 grep -q codec_name=aac "$out/video.txt" || fail "영상에 소리 없음"
 ffmpeg -v error -ss 3 -i "$video" -frames:v 1 "$out/8-video-frame.png"
 cp "$folder"/*.png "$out/" 2>/dev/null || true
+cp "$video" "$out/record.mp4"
+
+# 스크롤 캡처: 긴 글 창을 띄우고 Space를 세 번 눌러 이어 붙인다
+seq -f '%g번째 줄: 스크롤 캡처 시험' 1 300 >"$out/long.txt"
+pkill -f "처음 실행" || true
+zenity --text-info --filename="$out/long.txt" --width=600 --height=600 --title=long >/dev/null 2>&1 &
+sleep 4
+xdotool search --name '^long$' windowmove 20 60 || true
+sleep 2
+import -window root "$out/9-long.png"
+before=$(ls "$folder"/*.png | wc -l)
+xdotool key alt+shift+4
+sleep 5
+xdotool mousemove 60 160 mousedown 1 mousemove 560 560 mouseup 1
+sleep 4
+import -window root "$out/10-scroll-ready.png"
+for i in 1 2 3; do xdotool key space; sleep 4; done
+import -window root "$out/11-scrolled.png"
+xdotool key alt+shift+4
+sleep 8
+import -window root "$out/12-scroll-saved.png"
+[ "$(ls "$folder"/*.png | wc -l)" -gt "$before" ] || fail "스크롤 캡처 파일이 없음"
+newest=$(ls -t "$folder"/*.png | head -1)
+cp "$newest" "$out/13-scroll-result.png"
+identify -format '스크롤 결과 %wx%h\n' "$newest" | tee -a "$out/files.txt"
 kill $app
 echo "시험 통과"
