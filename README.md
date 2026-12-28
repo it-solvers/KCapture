@@ -24,11 +24,11 @@
 
 ## 필요한 환경
 
-| | macOS | Windows |
-|---|---|---|
-| 버전 | 13 이상, **Apple 칩(M1 이후) 맥** | 10(버전 1903) 이상, 64비트 |
-| 마이크 녹음 | macOS 15 이상 | 지원 |
-| 설치 파일 | `KCapture-버전-arm64.dmg` | `KCapture-버전-windows-x64-setup.exe` |
+| | macOS | Windows | Ubuntu(시험판) |
+|---|---|---|---|
+| 버전 | 13 이상, **Apple 칩(M1 이후) 맥** | 10(버전 1903) 이상, 64비트 | 24.04 LTS, 64비트, **Ubuntu on Xorg** |
+| 마이크 녹음 | macOS 15 이상 | 지원 | 지원(시험 전) |
+| 설치 파일 | `KCapture-버전-arm64.dmg` | `KCapture-버전-windows-x64-setup.exe` | `KCapture-버전-ubuntu-x64.deb` |
 
 내려받을 때는 내 컴퓨터에 맞는 **설치 파일 하나만** 받으면 됩니다.
 
