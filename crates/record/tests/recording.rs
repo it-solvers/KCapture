@@ -123,9 +123,13 @@ fn records_still_screen_without_paused_time() {
     .unwrap();
     thread::sleep(Duration::from_millis(1000));
     recorder.pause();
-    thread::sleep(Duration::from_millis(200));
+    // 상태는 녹화 스레드가 장면을 다 넘긴 뒤에 바뀐다. 느린 컴퓨터에서는 늦을 수 있다.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !recorder.status().paused {
+        assert!(Instant::now() < deadline, "일시정지가 반영되지 않았습니다");
+        thread::sleep(Duration::from_millis(20));
+    }
     let paused = recorder.status();
-    assert!(paused.paused);
     thread::sleep(Duration::from_millis(1000));
     assert_eq!(recorder.status().frames, paused.frames);
     recorder.resume();
