@@ -57,11 +57,11 @@ fn scale(connection: &RustConnection, root: u32) -> f64 {
     scale_from_resources(&resources)
 }
 
-/// 모니터의 정보와 전체 화면(root) 안에서의 픽셀 위치.
-fn layout(
-    connection: &RustConnection,
-    root: u32,
-) -> Result<Vec<(MonitorInfo, (i32, i32))>, CaptureError> {
+/// 모니터 정보와 전체 화면(root) 안에서의 픽셀 위치.
+type Placed = (MonitorInfo, (i32, i32));
+
+/// 연결된 모니터를 읽는다.
+fn layout(connection: &RustConnection, root: u32) -> Result<Vec<Placed>, CaptureError> {
     let reply = connection
         .randr_get_monitors(root, true)
         .map_err(failed)?
@@ -91,11 +91,7 @@ fn layout(
     Ok(monitors)
 }
 
-fn find(
-    connection: &RustConnection,
-    root: u32,
-    id: MonitorId,
-) -> Result<(MonitorInfo, (i32, i32)), CaptureError> {
+fn find(connection: &RustConnection, root: u32, id: MonitorId) -> Result<Placed, CaptureError> {
     layout(connection, root)?
         .into_iter()
         .find(|(m, _)| m.id == id)
